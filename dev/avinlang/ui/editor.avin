@@ -1,0 +1,120 @@
+module dev.avinlang.ui
+
+// syslui's code editor: a `Document` held as rows, with a selection, undo and redo, and the editor
+// view that draws it in a grid of cells with line numbers, highlighted a row at a time.
+
+/// Where something is in a document: a row, and a column. The column is a byte offset into the
+/// row's UTF-8, always on a character boundary: the unit Avin's strings are indexed and sliced by,
+/// so a column slices its row directly, with no conversion. `displayColumn` gives the cell it is
+/// shown in.
+@sysl("sh.sysl.ui.Pos")
+data Pos(row: int, col: int)
+
+impl Pos
+  /// Whether this comes before `o` in the text.
+  before(o: Pos) -> bool
+
+/// A text held as rows, for a code editor.
+@sysl("sh.sysl.ui.Document")
+class Document
+  lineCount() -> int
+  line(row: int) -> string
+  caret() -> Pos
+  anchor() -> Pos
+  selStart() -> Pos
+  selEnd() -> Pos
+  text() -> string
+  selected() -> string
+  lineEnding() -> string
+  dirty() -> bool
+  canUndo() -> bool
+  canRedo() -> bool
+  markSaved() -> unit
+  go(row: int, col: int, extend: bool = false)
+  selectRange(a: Pos, b: Pos)
+  selectAll() -> unit
+  vertical(delta: int, extend: bool = false)
+  horizontal(delta: int, extend: bool = false, byWord: bool = false)
+  insert(s: string)
+  erase(direction: int)
+  undo() -> unit
+  redo() -> unit
+  find(query: string, from: Pos) -> Option[Pos]
+  findNext(query: string) -> bool
+
+@sysl("sh.sysl.ui.document")
+document(text: string) -> Document
+
+@sysl("sh.sysl.ui.display_column")
+displayColumn(s: string, col: int) -> int
+
+@sysl("sh.sysl.ui.column_for")
+columnFor(s: string, x: int) -> int
+
+@sysl("sh.sysl.ui.Span")
+data Span(from: int, to: int, color: long)
+
+@sysl("sh.sysl.ui.Highlighted")
+data Highlighted(spans: Vector[Span], state: int)
+
+@sysl("sh.sysl.ui.LineHighlighter")
+class LineHighlighter
+  initial() -> int
+  highlight(line: string, state: int) -> Highlighted
+
+@sysl("sh.sysl.ui.plain_highlighter")
+plainHighlighter() -> LineHighlighter
+
+@sysl("sh.sysl.ui.Key")
+data Key
+  Typed(text: string)
+  Backspace
+  Delete
+  Left
+  Right
+  Up
+  Down
+  Home
+  End
+  Enter
+  Tab
+  Escape
+  Insert
+  PageUp
+  PageDown
+  F(n: int)
+
+@sysl("sh.sysl.ui.Press")
+data Press(key: Key, shift: bool, ctrl: bool, alt: bool, cmd: bool)
+
+@sysl("sh.sysl.ui.Outcome")
+data Outcome
+  Handled
+  Ignored
+  Copy(text: string)
+  Cut(text: string)
+  Paste
+
+@sysl("sh.sysl.ui.Editor")
+class Editor
+  press(p: Press) -> Outcome
+  paste(text: string)
+  findNext(query: string) -> bool
+  reveal() -> unit
+  revealLine(row: int)
+  selectRange(a: Pos, b: Pos)
+  scrollBy(rows: int, cols: int)
+  firstRow() -> int
+  firstColumn() -> int
+  posAt(x: int, y: int) -> Pos
+  spans(row: int) -> Vector[Span]
+
+@sysl("sh.sysl.ui.code_editor")
+codeEditor(
+    doc: Document,
+    id: int,
+    width: int = 640,
+    rows: int = 24,
+    highlighter: LineHighlighter = plainHighlighter(),
+    onClipboard: (Outcome) -> unit = o -> ()
+) -> Editor

@@ -1,0 +1,124 @@
+module dev.avinlang.ui
+
+// syslui's dock: a centre that is always there and tool windows around it on three edges, each edge
+// showing at most one tool at a time. `Dock` is the arrangement, which lives as long as the
+// application and is changed by its commands; `docked` is the view of it, built with the rest of the
+// tree. Every change to a dock asks for a new build, as `invalidate()` does.
+
+/// The edge a tool window is docked on.
+@sysl("sh.sysl.ui.DockEdge")
+data DockEdge
+  Left
+  Right
+  Bottom
+
+/// The edge after `e`, going left, right, bottom and round again.
+@sysl("sh.sysl.ui.next_edge")
+nextEdge(e: DockEdge) -> DockEdge
+
+/// The word the text form of an arrangement writes for `e`: `left`, `right` or `bottom`.
+@sysl("sh.sysl.ui.edge_name")
+edgeName(e: DockEdge) -> string
+
+/// The edge the word `s` names, or `None`.
+@sysl("sh.sysl.ui.edge_named")
+edgeNamed(s: string) -> Option[DockEdge]
+
+/// Where one tool is, and whether it is the one shown on its edge.
+@sysl("sh.sysl.ui.DockPlace")
+data DockPlace(id: string, edge: DockEdge, shown: bool)
+
+/// Why a text was not an arrangement: the line it went wrong on, counted from 1, and a sentence
+/// saying what was expected there.
+@sysl("sh.sysl.ui.DockTextError")
+data DockTextError(line: int, message: string)
+
+/// The whole arrangement of a dock as a value: the left and right widths, the bottom height and
+/// where every tool is, in the order they were registered. It is what an application keeps between
+/// runs, through `toText` and `DockArrangement.parse`. A maximize is not part of it.
+@sysl("sh.sysl.ui.DockArrangement")
+data DockArrangement(left: int, right: int, bottom: int, places: Vector[DockPlace])
+
+impl DockArrangement
+  /// The text form: a version line, a line for the sizes and one for each tool, every line ending
+  /// in a line break.
+  ///
+  ///     dock 1
+  ///     sizes 260 244 192
+  ///     tool project left shown
+  ///     tool structure right hidden
+  toText() -> string
+
+@sysl("sh.sysl.ui.DockArrangement.parse")
+private parseArrangement(text: string) -> Result[DockArrangement, DockTextError]
+
+object DockArrangement
+  /// The arrangement `text` holds, or the first line that is wrong with it. Lines may end in a
+  /// carriage return, words may be separated by any run of spaces, and blank lines are allowed only
+  /// at the end. Refused: a missing or unknown version, a missing or second `sizes` line, a size that
+  /// is not a whole number from 0 to 100000, a tool line without exactly an id, an edge and `shown`
+  /// or `hidden`, an id given twice, two tools shown on one edge, and any other line.
+  parse(text: string) -> Result[DockArrangement, DockTextError] = parseArrangement(text)
+
+/// The arrangement of a dock's tool windows. Every change moves the write counter, so the frame loop
+/// builds the tree again on the next frame. A command naming an id that is not registered changes
+/// nothing.
+@sysl("sh.sysl.ui.Dock")
+class Dock
+  /// Register a tool under `id` on `edge`, shown there if `shown` says so. Refused, changing
+  /// nothing, for an id that is empty, holds white space, or is registered already.
+  register(id: string, edge: DockEdge, shown: bool = false) -> Result[unit, string]
+  /// Show the tool, hiding whatever its edge was showing. It also ends a maximize.
+  show(id: string)
+  /// Hide the tool, ending the maximize if it was the maximized one.
+  hide(id: string)
+  /// Hide the tool if it can be seen, otherwise show it.
+  toggle(id: string)
+  /// Dock the tool on `edge` and show it there, hiding what that edge was showing.
+  move(id: string, edge: DockEdge)
+  /// Move the tool to the next edge round: left, right, bottom, left.
+  cycle(id: string)
+  /// Show the tool over the whole dock, or, if it is the maximized one already, put it back.
+  maximize(id: string)
+  /// End a maximize, putting every tool back where it was.
+  restore() -> unit
+  /// Whether a tool is registered under `id`.
+  has(id: string) -> bool
+  /// Whether the tool can be seen: shown on its edge, and nothing else maximized.
+  visible(id: string) -> bool
+  /// The edge the tool is docked on, or `None` for an unknown id.
+  edgeOf(id: string) -> Option[DockEdge]
+  /// The id of the tool shown on `edge`, if any, whether or not something else is maximized.
+  shownAt(edge: DockEdge) -> Option[string]
+  /// The id of the maximized tool, if one is.
+  maximized() -> Option[string]
+  /// The ids of the tools, in the order they were registered.
+  ids() -> Vector[string]
+  /// Everything that is kept between runs: the sizes as their signals hold them, and every tool's
+  /// edge and whether it is shown.
+  arrangement() -> DockArrangement
+  /// Take on `a`: its sizes are written to their signals, and every tool it lists that is registered
+  /// goes to the edge it gives and is shown or hidden as it says. A tool it lists that is not
+  /// registered is passed over, and one it does not list keeps its place. It ends a maximize.
+  apply(a: DockArrangement)
+
+/// A dock whose left and right tools are as wide as `left` and `right` hold and whose bottom tool is
+/// as high as `bottom` holds. A side tool is never narrower than `sideMin`, a bottom tool never lower
+/// than `bottomMin`, and the centre is left at least `centerWidth` by `centerHeight`, by a drag and
+/// by a window too small, which closes an edge rather than squeeze it. A double-click on a rule puts
+/// its size back to what its signal held here.
+@sysl("sh.sysl.ui.dock")
+dock(
+    left: IntSignal,
+    right: IntSignal,
+    bottom: IntSignal,
+    sideMin: int = 180,
+    bottomMin: int = 104,
+    centerWidth: int = 220,
+    centerHeight: int = 140
+) -> Dock
+
+/// The view of `d` around `center`: `tool(id)` is asked for the view of each tool that can be seen,
+/// and only for those. Build it with the rest of the tree.
+@sysl("sh.sysl.ui.docked")
+docked(d: Dock, center: View, tool: (string) -> View) -> View
