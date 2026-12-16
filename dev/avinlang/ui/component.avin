@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 import avin.collections.mutable.{Map as MutableMap}
 

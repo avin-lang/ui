@@ -1,0 +1,67 @@
+module tests.signals
+
+// syslui's signals: one handle class for each instance a control takes, each read and set from
+// Avin, at its bounds, and every write moving the counter the frame loop rebuilds by.
+import tests.{assertSaid, say}
+import dev.avinlang.ui.{boolSignal, intSignal, invalidate, realSignal, stringSignal, writes}
+
+@test("each signal is read and set at its bounds, and every write moves the counter")
+signals()
+  val n = intSignal(0)
+  say(n.read())
+  n.set(2147483647)
+  say(n.read())
+  n.set(-2147483648)
+  say(n.read())
+  n.set(n.read() + 1)
+  say(n.read())
+  val r = realSignal(0.5)
+  r.set(r.read() * 3.0)
+  say(r.read())
+  r.set(-0.0)
+  say(r.read())
+  val b = boolSignal(true)
+  b.set(!b.read())
+  say(b.read())
+  val s = stringSignal("")
+  say(s"[${s.read()}]")
+  s.set("héllo, 世界 ✓")
+  say(s.read())
+  s.set(s.read() + "!")
+  say(s.read())
+  // Each set is one write, whatever it writes, and so is each `invalidate`; a read is none.
+  val before = writes()
+  n.set(1)
+  n.set(1)
+  r.set(1.0)
+  b.set(true)
+  s.set("x")
+  say(writes() - before)
+  val read = s"${n.read()}${s.read()}"
+  say(writes() - before)
+  invalidate()
+  say(writes() - before)
+  // Two signals are two values.
+  val a = intSignal(1)
+  val c = intSignal(1)
+  a.set(5)
+  say(s"${a.read()} ${c.read()}")
+  // Signals kept in Avin's collections and set in a closure.
+  val all = (0 ..< 10).map(i -> intSignal(i)).toVector
+  val bump = (k: int) -> all(k).set(all(k).read() * 10)
+  for k in 0 ..< 10
+    bump(k)
+  say(all.map(x -> x.read()))
+  // Made and dropped while the collector runs, each read back.
+  var sum: long = 0
+  for i in 0 ..< 3000
+    val t = stringSignal(s"$i")
+    Array.fill(32, i)
+    sum += long(t.read().toInt())
+  say(sum)
+  // Closed, a signal's value goes back, and the handle is closed for good.
+  val gone = intSignal(7)
+  gone.close()
+  gone.close()
+  say("closed")
+  assertSaid("signals")

@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // Drawing a tree with no window: syslui's recording canvas, which lays a tree out against a fixed
 // font and writes down what it drew, and the snapshot that names what is on screen and where to tap

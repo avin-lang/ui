@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // Colours. A colour is an `int` holding `0xRRGGBB`, as syslui draws it: a hex literal is one, and
 // there is no alpha, since nothing in the toolkit composites. A negative colour, which syslui's

@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // syslui-sdl's application: a window, the frame loop and the events. The window and its loop run on
 // the main thread, and call back on that thread only; the loop runs the work other threads hand it

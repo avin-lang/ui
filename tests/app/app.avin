@@ -1,0 +1,27 @@
+module tests.app
+
+// An application is made without opening a window: `app` keeps the tree and ground functions for
+// `run`, which is what calls them. With no window running, retitling answers `false`, and asking
+// for a frame or for the loop to stop waits for a loop that is not there.
+import avin.fs
+import dev.avinlang.ui.{App, View, app, button, column, invalidate, saveFrame, setTitle, stop, text}
+
+private screen(count: int) -> View = column([text(s"count $count"), button("Add", () -> invalidate())], 8)
+
+@test("an application is made without opening a window or calling its tree")
+appWithoutWindow()
+  var built = 0
+  val tree = () ->
+    built += 1
+    screen(built)
+  val a = app("Counter", tree, () -> 0x202020)
+  val b = app("Sized", () -> text("sized"), () -> 4294967295, width = 320, height = 480)
+  val apps: Vector[App] = [a, b]
+  assertEq(apps.length, 2)
+  assertEq(built, 0)
+  assertEq(setTitle("nothing to retitle"), false)
+  saveFrame("never-written.png")
+  stop()
+  a.close()
+  b.close()
+  assertEq(fs.exists("never-written.png"), false)

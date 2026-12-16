@@ -1,0 +1,28 @@
+module tests
+
+// What a test says, compared at its end with the lines it should have said, kept in
+// `tests/expected/<name>.out`. Each test runs in a process of its own, so what one says is never
+// another's; a channel holds it, so any of the test's threads may say something.
+import avin.fs
+import avin.threads.Channel
+
+private val said = Channel[string]()
+
+// Note `x` as the next line the test says.
+say[T: Display](x: T)
+  said.send(s"$x")
+
+// Note each line of `text` as a line the test says.
+sayLines(text: string)
+  for line in text.lines do say(line)
+
+// Every line said so far, compared with the file `tests/expected/<name>.out`.
+assertSaid(name: string)
+  val lines = Buffer[string]()
+  var more = true
+  while more
+    said.tryReceive() match
+      Some(s) -> lines.append(s)
+      None -> more = false
+  val expected = fs.readText(s"tests/expected/$name.out").ok.get
+  assertEq(lines.toVector.map(l -> l + "\n").mkString(""), expected)

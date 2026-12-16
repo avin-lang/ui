@@ -1,0 +1,28 @@
+module tests.posted
+
+// Work for the main thread with no window: messages and posted work run when `handlePosted` is
+// called, in the order they were sent, and what a handler sends or posts waits for the next call.
+import avin.threads.spawn
+import dev.avinlang.ui.{handlePosted, inbox, post, state}
+
+@test("messages and posted work run in the order sent, at the next handlePosted")
+postedInOrder()
+  val seen = state("")
+  val note = inbox((s: string) -> seen.update(t -> t + s))
+  assertEq(handlePosted(), 0)
+  _ = note.send("a")
+  post(() -> _ = note.send("c"))
+  _ = note.send("b")
+  assertEq(seen.get(), "")
+  assertEq(handlePosted(), 3)
+  assertEq(seen.get(), "ab")
+  assertEq(handlePosted(), 1)
+  assertEq(seen.get(), "abc")
+
+@test("a lightweight thread's ask is answered by the main thread's handlePosted")
+askFromThread()
+  val doubled = inbox((n: int) -> n * 2)
+  val t = spawn(() -> doubled.ask(21))
+  var handled = 0
+  while handled == 0 do handled = handlePosted()
+  assertEq(t.join(), 42)

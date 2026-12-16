@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // The view tree: syslui's `View` trait held as a handle, the leaves and containers that make one,
 // and the modifiers that wrap one view in another.

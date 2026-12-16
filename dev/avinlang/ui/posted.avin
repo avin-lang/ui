@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // Work for the main thread. The interface runs on the main thread and its state belongs to it, so a
 // lightweight thread changes the interface by handing the main thread something to do: a message for

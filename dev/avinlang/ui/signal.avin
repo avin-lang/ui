@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // syslui's signals: the values its controls read and write. One class for each instance of
 // `Signal[T]` a control takes. Every write moves the counter `writes()` answers, and the frame loop

@@ -1,4 +1,4 @@
-module ui
+module dev.avinlang.ui
 
 // syslui's controls. Each one that holds a value reads and writes a signal of the application's;
 // each one that acts calls an Avin function when it is tapped.
