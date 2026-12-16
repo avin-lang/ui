@@ -382,8 +382,8 @@ spawn(() ->
 `examples/` holds three programs with a window, each a package depending on this one:
 `examples/counter`, a count and a button; `examples/ticker`, a count another thread drives through
 an inbox; and `examples/todo`, a list of things to do built from keyed components. `avin run
-examples/counter` opens the window; given a file name, each writes its first frame to that PNG file
-and stops.
+examples/counter` opens the window; given a file name, each writes a frame to that PNG file and
+stops.
 
 ## Tests
 
