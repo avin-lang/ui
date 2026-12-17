@@ -55,11 +55,15 @@ private scancodeFromName(name: string) -> Option[int]
 @sysl("sh.sysl.sdl3.key_from_scancode")
 private keyFromScancode(scancode: int) -> long
 
-// SDL's `SDL_KMOD_LGUI` and `SDL_KMOD_LSHIFT`, the left Command and Shift keys, and `SDL_EVENT_QUIT`,
-// the request to close.
-val Command = 0x0400
-val Shift = 0x0001
-val QuitEvent: long = 0x100
+// The left Command and Shift keys' modifier bits, and the request to close.
+@sysl("sh.sysl.sdl3.KMOD_LGUI")
+private val Command: int
+
+@sysl("sh.sysl.sdl3.KMOD_LSHIFT")
+private val Shift: int
+
+@sysl("sh.sysl.sdl3.EVENT_QUIT")
+private val QuitEvent: long
 
 // The frame a test gives up at.
 val Cap = 40

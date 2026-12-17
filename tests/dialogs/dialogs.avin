@@ -21,9 +21,12 @@ private initEvents(flags: long) -> bool
 @sysl("sh.sysl.sdl3.deliver_dialogs")
 private deliverDialogs() -> int
 
+@sysl("sh.sysl.sdl3.INIT_EVENTS")
+private val InitEvents: long
+
 // SDL's events subsystem, which is all a dialog needs before it is put up.
 private eventsUp()
-  assert(initEvents(0x4000))
+  assert(initEvents(InitEvents))
 
 // A dialog driver no platform has, so SDL answers every request with a failure.
 private noDriver()
