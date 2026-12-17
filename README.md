@@ -222,7 +222,8 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 
 | Function | |
 | --- | --- |
-| `app(title, tree, ground, width = 900, height = 660)` | An `App`: the window's title, the function building its tree, the function answering its colour, `0xRRGGBB`, and its size in points. Nothing is opened |
+| `app(title, tree, ground, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0)` | An `App`: the window's title, the function building its tree, the function answering its colour, `0xRRGGBB`, its size in points, the application's keys and close request, and the font file and text size. Nothing is opened |
+| `typing()` | Whether a view has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` with no window running |
 | `run(a)` | Opens the window and runs the frame loop until the window is closed or `stop()` is called; `Err` holds SDL's sentence where the window could not be made |
 | `stop()` | Ends the loop after the frame it is in |
 | `setTitle(title)` | Retitles the running window; `false` with none |
@@ -239,6 +240,37 @@ answer below 0 or past `0xFFFFFFFF` stops the program.
 
 Only the account at the screen can open a window: `run` from a process with no window session waits
 for one for ever. A test draws with no window instead.
+
+### Keys, closing, font and size
+
+`onKey: Press -> bool` is where an application's shortcuts go. It hears every key that reaches the
+window, **before the focused view does**: answering `true` keeps the key from the view, and `false`
+passes it on, so an editor still gets the ⌘C it owns while the application takes ⌘O. Typed text never
+arrives here, only keys: a letter, digit or punctuation key held with the shortcut key (Command on a
+Mac, Control elsewhere) arrives as `Key.Typed`, named in lower case, with the modifiers in the
+`Press`, and Escape, Tab, Enter, the arrows, the page keys and the function row arrive with or without
+one. A plain letter typed into a field is text and never reaches `onKey`. An application whose
+shortcuts are plain keys asks `typing()` first and answers `false` while it is `true`, so the key
+goes on to the field. The default answers `false` to every key.
+
+```avin
+val onKey = (p: Press) ->
+  if p.cmd && p.key == Key.Typed("o")
+    openFile(opened)
+    true
+  elif p.key == Key.Escape && !typing()
+    closePanel()
+    true
+  else
+    false
+```
+
+`onQuit: () -> bool` runs when the window is asked to close, by its close button or by the system's
+Quit: `true` lets it close, and `false` keeps it open, after which the application can ask the user
+and call `stop()` itself. The default answers `true`.
+
+`font` is the font file every text is drawn in, or `""` for one the machine has (Arial on a Mac), and
+`size` the text size in points; both are syslui-sdl's defaults when left out.
 
 ## The clipboard
 
@@ -508,8 +540,9 @@ spawn(() ->
 ## What is not bound
 
 - Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme and its
-  `restyle`, keyboard input to a recording canvas, `on_event`, `on_frame` and the control socket;
-  each is bound when something needs it.
+  `restyle`, keyboard input to a recording canvas, the SDL events other than keys and the close
+  request (the wheel, the pointer, drops), the application's own `on_frame`, `on_pause` and
+  `on_resume`, the GPU device and the control socket; each is bound when something needs it.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 
@@ -524,7 +557,8 @@ stops.
 ## Tests
 
 `avin test` runs the package's tests with no display: trees are drawn on the recording canvas,
-and the one test of the frame loop asks SDL for its dummy video driver, which shows nothing. A test
+and the tests of the frame loop ask SDL for its dummy video driver, which shows nothing; those of
+`onKey` and `onQuit` push SDL's own key, click and quit events onto its queue. A test
 that prints compares what it said with `tests/expected/<name>.out`.
 
 ## License

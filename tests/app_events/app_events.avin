@@ -1,0 +1,255 @@
+module tests.app_events
+
+// An application's own events, on a real window loop run on SDL's dummy video driver, which shows
+// nothing. Each test pushes SDL events from the frame loop, the way the platform delivers them: what
+// is pushed during frame n is heard in frame n + 1. The frame number comes from counting the calls
+// to the window's colour, one a frame, and a test that goes wrong is stopped at frame `Cap`.
+import dev.avinlang.ui.{Editor, Key, Pos, Press, app, codeEditor, document, run, stop, typing}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+
+@sysl("sh.sysl.sdl3.MouseButton")
+private data MouseButton
+  Left
+  Middle
+  Right
+  X1
+  X2
+  Other(code: int)
+
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+@sysl("sh.sysl.sdl3.key_event")
+private keyEvent(
+    windowId: long,
+    which: long,
+    scancode: int,
+    key: long,
+    mod: int,
+    down: bool,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.mouse_button_event")
+private mouseButtonEvent(
+    windowId: long,
+    which: long,
+    button: MouseButton,
+    down: bool,
+    clicks: int,
+    x: real,
+    y: real,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.user_event_of")
+private userEventOf(kind: long, code: int) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+@sysl("sh.sysl.sdl3.key_from_scancode")
+private keyFromScancode(scancode: int) -> long
+
+// SDL's `SDL_KMOD_LGUI` and `SDL_KMOD_LSHIFT`, the left Command and Shift keys, and `SDL_EVENT_QUIT`,
+// the request to close.
+val Command = 0x0400
+val Shift = 0x0001
+val QuitEvent: long = 0x100
+
+// The frame a test gives up at.
+val Cap = 40
+
+// The key SDL names `name` going down, with the modifier mask `mods`.
+private key(name: string, mods: int = 0)
+  val sc = scancodeFromName(name).get
+  assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), mods, true)), true)
+
+// A click of the primary button at `x`, `y`, in points.
+private click(x: real, y: real)
+  assertEq(pushEvent(mouseButtonEvent(0, 0, MouseButton.Left, true, 1, x, y)), true)
+  assertEq(pushEvent(mouseButtonEvent(0, 0, MouseButton.Left, false, 1, x, y)), true)
+
+// The window being asked to close.
+private quit() = assertEq(pushEvent(userEventOf(QuitEvent, 0)), true)
+
+// A window colour that numbers the frames into `frame`, runs `script` with each number, and stops the
+// loop at `Cap`.
+class Frames(script: int -> unit)
+  var frame = 0
+  ground() -> long
+    frame += 1
+    script(frame)
+    if frame == Cap then stop()
+    0x202020
+
+// A letter typed with Command, as a view hears it.
+private cmd(letter: string) -> Press = Press(Key.Typed(letter), false, false, false, true)
+
+private plain(k: Key) -> Press = Press(k, false, false, false, false)
+
+@test(
+  "a Command chord reaches onKey while an editor is focused, and `true` keeps it from the editor"
+)
+chordWhileEditing()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val d = document("one\ntwo")
+  val ed = codeEditor(d, 1, width = 300, rows = 6)
+  val heard = Buffer[Press]()
+  var typingAt4 = false
+  val script = (n: int) ->
+    if n == 1 then click(100, 10)
+    if n == 4
+      typingAt4 = typing()
+      key("A", Command)
+    if n == 6 then key("O", Command)
+    if n == 8 then stop()
+  val onKey = (p: Press) ->
+    heard.append(p)
+    true
+  val frames = Frames(script)
+  assertEq(
+    run(app("chords", () -> ed, frames.ground, width = 320, height = 160, onKey = onKey)).isOk,
+    true,
+  )
+  assertEq(typingAt4, true)
+  assertEq(heard.toVector, [cmd("a"), cmd("o")])
+  assertEq(d.selected(), "")
+  assertEq(frames.frame, 8)
+
+@test("Shift with Command, a digit and a bracket arrive as chords with their modifiers")
+chordShapes()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val ed = codeEditor(document("x"), 1, width = 300, rows = 6)
+  val heard = Buffer[Press]()
+  val script = (n: int) ->
+    if n == 2
+      key("O", Command | Shift)
+      key("1", Command)
+      key("[", Command)
+      key("F5")
+    if n == 4 then stop()
+  val onKey = (p: Press) ->
+    heard.append(p)
+    true
+  val frames = Frames(script)
+  assertEq(
+    run(app("shapes", () -> ed, frames.ground, width = 320, height = 160, onKey = onKey)).isOk,
+    true,
+  )
+  assertEq(
+    heard.toVector,
+    [Press(Key.Typed("o"), true, false, false, true), cmd("1"), cmd("["), plain(Key.F(5))],
+  )
+
+@test("onKey hears a key before the focused editor, and `false` passes it on to the editor")
+keyPassedOn()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val d = document("one\ntwo")
+  val ed = codeEditor(d, 1, width = 300, rows = 6)
+  val selectedWhenHeard = Buffer[string]()
+  val script = (n: int) ->
+    if n == 1 then click(100, 10)
+    if n == 4 then key("A", Command)
+    if n == 6 then stop()
+  val onKey = (p: Press) ->
+    selectedWhenHeard.append(d.selected())
+    false
+  val frames = Frames(script)
+  assertEq(
+    run(app("passed on", () -> ed, frames.ground, width = 320, height = 160, onKey = onKey)).isOk,
+    true,
+  )
+  assertEq(selectedWhenHeard.toVector, [""])
+  assertEq(d.selected(), "one\ntwo")
+
+@test("Escape reaches onKey with nothing focused, and a plain letter does not")
+escape()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  assertEq(typing(), false)
+  val ed = codeEditor(document("x"), 1, width = 300, rows = 6)
+  val heard = Buffer[Press]()
+  val typingWhenHeard = Buffer[bool]()
+  val script = (n: int) ->
+    if n == 2
+      key("A")
+      key("Escape")
+    if n == 4 then stop()
+  val onKey = (p: Press) ->
+    heard.append(p)
+    typingWhenHeard.append(typing())
+    true
+  val frames = Frames(script)
+  assertEq(
+    run(app("escape", () -> ed, frames.ground, width = 320, height = 160, onKey = onKey)).isOk,
+    true,
+  )
+  assertEq(heard.toVector, [plain(Key.Escape)])
+  assertEq(typingWhenHeard.toVector, [false])
+  assertEq(typing(), false)
+
+@test("onQuit answering false keeps the window open, and true lets it close")
+quitRefusedThenAllowed()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val ed = codeEditor(document("x"), 1, width = 300, rows = 6)
+  val askedAt = Buffer[int]()
+  val frames = Frames(n -> if n == 2 || n == 6 then quit())
+  val onQuit = () ->
+    askedAt.append(frames.frame + 1)
+    askedAt.length == 2
+  assertEq(
+    run(app("quit", () -> ed, frames.ground, width = 320, height = 160, onQuit = onQuit)).isOk,
+    true,
+  )
+  assertEq(askedAt.toVector, [3, 7])
+  assertEq(frames.frame, 7)
+
+@test("with no handlers, keys reach the focused editor and a close closes the window")
+noHandlers()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val d = document("one\ntwo")
+  val ed = codeEditor(d, 1, width = 300, rows = 6)
+  val script = (n: int) ->
+    if n == 1 then click(100, 10)
+    if n == 4
+      key("A", Command)
+      key("Escape")
+    if n == 6 then quit()
+  val frames = Frames(script)
+  assertEq(run(app("defaults", () -> ed, frames.ground, width = 320, height = 160)).isOk, true)
+  assertEq(d.selected(), "one\ntwo")
+  assertEq(frames.frame, 7)
+
+// Where the point 200, 100 lands in an editor of wide letters, after a frame drawn with `font` at
+// `size`: a bigger size gives fewer rows and columns to the same distance, a narrower face more columns.
+private landing(font: string, size: real) -> Pos
+  var text = ""
+  for _ in 0 ..< 12 do text = text + "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\n"
+  val ed = codeEditor(document(text), 1, width = 380, rows = 12)
+  var at = Pos(0, 0)
+  val script = (n: int) ->
+    if n == 2
+      at = ed.posAt(200, 100)
+      stop()
+  val frames = Frames(script)
+  assertEq(
+    run(
+      app("font", () -> ed, frames.ground, width = 400, height = 300, font = font, size = size)
+    ).isOk,
+    true,
+  )
+  at
+
+@test("font and size are the ones the window draws text with")
+fontAndSize()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val at15 = landing("", 15.0)
+  val at30 = landing("", 30.0)
+  val mono = landing("/System/Library/Fonts/Supplemental/Andale Mono.ttf", 15.0)
+  assertEq(at30.row < at15.row, true)
+  assertEq(at30.col < at15.col, true)
+  assertEq(mono.col > at15.col, true)

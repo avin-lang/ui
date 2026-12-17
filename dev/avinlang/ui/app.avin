@@ -18,14 +18,115 @@ private appOf(
     ground: () -> long,
     width: int,
     height: int,
-    onFrame: real -> unit
+    onEvent: SdlEvent -> bool,
+    font: string,
+    size: real,
+    onFrame: real -> unit,
 ) -> App
 
 /// An application titled `title`, whose interface is whatever `tree` builds, on a window cleared to
 /// the colour `ground` answers, `0xRRGGBB`, and asking for `width` by `height` points. `tree` is
 /// called again on every frame after a signal has been written or `invalidate()` called.
-app(title: string, tree: () -> View, ground: () -> long, width: int = 900, height: int = 660) -> App =
-  appOf(title, tree, ground, width, height, frameStarted)
+///
+/// `onKey` hears every key that reaches the window as a `Press`, **before the focused view does**:
+/// answering `true` keeps the key from the view, `false` passes it on. Keys that are text arrive as
+/// text and never here; a letter, digit or punctuation key held with the shortcut key (Command on a
+/// Mac, Control elsewhere) arrives as `Key.Typed` with its modifiers, and the named keys (Escape, Tab,
+/// the arrows, the function row and the rest of `Key`) arrive with or without one. An application
+/// whose shortcuts are plain keys asks `typing()` first, and answers `false` while a field has the
+/// keyboard. `onQuit` runs when the window is asked to close: `true` lets it close, `false` keeps it
+/// open, and the application may ask the user and call `stop()` later.
+///
+/// `font` is a font file to draw every text in, or `""` for one the machine has, and `size` the text
+/// size in points.
+app(
+    title: string,
+    tree: () -> View,
+    ground: () -> long,
+    width: int = 900,
+    height: int = 660,
+    onKey: Press -> bool = p -> false,
+    onQuit: () -> bool = () -> true,
+    font: string = "",
+    size: real = 15.0,
+) -> App =
+  appOf(title, tree, ground, width, height, e -> heard(e, onKey, onQuit), font, size, frameStarted)
+
+// An SDL event, lent to `heard` for the call.
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+  kind() -> SdlEventKind
+  keyScancode() -> int
+  keyCode() -> long
+  keyMod() -> int
+
+// What an SDL event is: sdl3's `EventKind`, variant by variant.
+@sysl("sh.sysl.sdl3.EventKind")
+private data SdlEventKind
+  Quit
+  Terminating
+  LowMemory
+  WillEnterBackground
+  DidEnterBackground
+  WillEnterForeground
+  DidEnterForeground
+  LocaleChanged
+  SystemThemeChanged
+  WindowShown
+  WindowHidden
+  WindowExposed
+  WindowMoved
+  WindowResized
+  WindowPixelSizeChanged
+  WindowDisplayChanged
+  WindowDisplayScaleChanged
+  WindowMinimized
+  WindowMaximized
+  WindowRestored
+  WindowMouseEnter
+  WindowMouseLeave
+  WindowFocusGained
+  WindowFocusLost
+  WindowCloseRequested
+  KeyDown
+  KeyUp
+  TextInput
+  TextEditing
+  MouseMotion
+  MouseButtonDown
+  MouseButtonUp
+  MouseWheel
+  FingerDown
+  FingerUp
+  FingerMotion
+  FingerCanceled
+  DropFile
+  DropText
+  DropBegin
+  DropComplete
+  DropPosition
+  User
+  Other(code: long)
+
+// A key going down as a view hears it, or nothing for a key that is not one a view reads.
+@sysl("sh.sysl.ui_sdl.key_press")
+private keyPress(scancode: int, code: long, mods: int) -> Option[Press]
+
+// Whether the application has dealt with `e`, which syslui-sdl asks of every event before it looks at
+// it itself: a key that `onKey` takes, or a close that `onQuit` refuses.
+private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e.kind() match
+  SdlEventKind.Quit -> !onQuit()
+  SdlEventKind.KeyDown ->
+    keyPress(e.keyScancode(), e.keyCode(), e.keyMod()) match
+      Some(p) -> onKey(p)
+      None -> false
+  _ -> false
+
+/// Whether a view has the keyboard: `true` while a text field or an editor is focused, so a plain key
+/// reaching `onKey` is about to be typed into it. It is the focus the last frame was drawn with, and
+/// `false` before `run` starts and after it returns.
+@sysl("sh.sysl.ui_sdl.typing")
+typing() -> bool
 
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
 // waiting for the main thread and the answers of the file dialogs that have answered, before the loop
