@@ -1,0 +1,205 @@
+module tests.editor
+
+// syslui's code editor from Avin: what each shortcut a key asks for comes back as, the editor taken
+// as a `View` with its modifiers, and the plain highlighter.
+import dev.avinlang.ui.{
+  Copy, Cut, Editor, Handled, Ignored, Key, Outcome, Paste, Pos, Press, Rect, Span, View, codeEditor, column, document,
+  plainHighlighter, recorder, render, row, snapshot, text
+}
+
+// A letter typed with ⌘, as a key arrives: lower case, with `shift` as given.
+cmd(letter: string, shift: bool = false) -> Press = Press(Key.Typed(letter), shift, false, false, true)
+
+// A key pressed with no modifier.
+plain(k: Key) -> Press = Press(k, false, false, false, false)
+
+// An editor over `text`, with everything selected.
+allSelected(text: string) -> Editor
+  val e = codeEditor(document(text), 1)
+  _ = e.press(cmd("a"))
+  e
+
+@test("Cmd+C gives the selection back to copy, and leaves the text alone")
+copy()
+  val d = document("  one\ntwo")
+  val e = codeEditor(d, 1)
+  assertEq(e.press(cmd("a")), Handled)
+  assertEq(e.press(cmd("c")), Copy("  one\ntwo"))
+  assertEq(d.text(), "  one\ntwo")
+
+@test("Cmd+C with nothing selected is handled and copies nothing")
+copyNothing()
+  val d = document("abc")
+  val e = codeEditor(d, 1)
+  assertEq(e.press(cmd("c")), Handled)
+
+@test("Cmd+X gives the selection back to cut, and takes it out as one undo step")
+cut()
+  val d = document("one\ntwo")
+  val e = codeEditor(d, 1)
+  e.selectRange(Pos(1, 0), Pos(1, 3))
+  assertEq(e.press(cmd("x")), Cut("two"))
+  assertEq(d.text(), "one\n")
+  assertEq(e.press(cmd("z")), Handled)
+  assertEq(d.text(), "one\ntwo")
+
+@test("Cmd+X with nothing selected is handled and cuts nothing")
+cutNothing()
+  val d = document("abc")
+  val e = codeEditor(d, 1)
+  assertEq(e.press(cmd("x")), Handled)
+  assertEq(d.text(), "abc")
+  assert(!d.canUndo())
+
+@test("Cmd+X of a multibyte selection carries its text whole")
+cutMultibyte()
+  val e = allSelected("é🔎")
+  assertEq(e.press(cmd("x")), Cut("é🔎"))
+
+@test("Cmd+V asks for the clipboard, and paste puts it in place of the selection")
+paste()
+  val d = document("hello")
+  val e = codeEditor(d, 1)
+  e.selectRange(Pos(0, 0), Pos(0, 5))
+  assertEq(e.press(cmd("v")), Paste)
+  // The key alone changes nothing.
+  assertEq(d.text(), "hello")
+  e.paste("bye\nnow")
+  assertEq(d.text(), "bye\nnow")
+  assertEq(d.caret(), Pos(1, 3))
+
+@test("Cmd+Z undoes and Cmd+Shift+Z redoes")
+undoRedo()
+  val d = document("")
+  val e = codeEditor(d, 1)
+  assertEq(e.press(plain(Key.Typed("a"))), Handled)
+  assertEq(e.press(plain(Key.Typed("b"))), Handled)
+  assertEq(d.text(), "ab")
+  assertEq(e.press(cmd("z")), Handled)
+  assertEq(d.text(), "a")
+  assertEq(e.press(cmd("z")), Handled)
+  assertEq(d.text(), "")
+  assertEq(e.press(cmd("z", true)), Handled)
+  assertEq(d.text(), "a")
+
+@test("Cmd+Z with nothing to undo is handled and changes nothing")
+undoNothing()
+  val d = document("x")
+  val e = codeEditor(d, 1)
+  assertEq(e.press(cmd("z")), Handled)
+  assertEq(d.text(), "x")
+
+@test("a shortcut letter arrives in upper case all the same")
+upperCase()
+  val e = allSelected("q")
+  assertEq(e.press(cmd("C")), Copy("q"))
+
+@test("a shortcut the editor does not know is ignored, and types nothing")
+unknownShortcut()
+  val d = document("")
+  val e = codeEditor(d, 1)
+  assertEq(e.press(cmd("q")), Ignored)
+  assertEq(d.text(), "")
+
+@test("a key that is not an editor's is ignored")
+ignoredKey()
+  val e = codeEditor(document(""), 1)
+  assertEq(e.press(plain(Key.Escape)), Ignored)
+  assertEq(e.press(plain(Key.F(5))), Ignored)
+
+@test("the editing keys: Enter keeps the indentation, Tab is two spaces, Backspace and Delete erase")
+editingKeys()
+  val d = document("  one")
+  val e = codeEditor(d, 1)
+  _ = e.press(Press(Key.End, false, false, false, false))
+  _ = e.press(plain(Key.Enter))
+  assertEq(d.text(), "  one\n  ")
+  _ = e.press(plain(Key.Tab))
+  assertEq(d.line(1), "    ")
+  _ = e.press(plain(Key.Backspace))
+  assertEq(d.line(1), "   ")
+  _ = e.press(plain(Key.Home))
+  _ = e.press(plain(Key.Delete))
+  assertEq(d.line(1), "  ")
+
+@test("typed multibyte text goes in at a byte column")
+typedMultibyte()
+  val d = document("ab")
+  val e = codeEditor(d, 1)
+  _ = e.press(plain(Key.Right))
+  _ = e.press(plain(Key.Typed("é")))
+  assertEq(d.text(), "aéb")
+  assertEq(d.caret(), Pos(0, 3))
+
+@test("Shift with an arrow extends the selection, and Cmd with an arrow goes to the row's end")
+arrows()
+  val d = document("abc\ndef")
+  val e = codeEditor(d, 1)
+  _ = e.press(Press(Key.Right, true, false, false, false))
+  assertEq(d.selected(), "a")
+  _ = e.press(Press(Key.Right, false, false, false, true))
+  assertEq(d.caret(), Pos(0, 3))
+  _ = e.press(Press(Key.Down, false, false, false, true))
+  assertEq(d.caret(), Pos(1, 3))
+
+@test("find next on the editor selects the match")
+editorFind()
+  val d = document("one two one")
+  val e = codeEditor(d, 1)
+  assert(e.findNext("two"))
+  assertEq(d.selected(), "two")
+  assert(!e.findNext("three"))
+
+@test("the plain highlighter colours nothing")
+plainColours()
+  val h = plainHighlighter()
+  val r = h.highlight("val x = 1", h.initial())
+  assertEq(r.spans, [])
+  val e = codeEditor(document("a\nb"), 1)
+  assertEq(e.spans(0), [])
+
+@test("an editor is a View: in a vector of views, under every modifier, and in a container")
+asView()
+  val e = codeEditor(document("x"), 1)
+  val views: Vector[View] = [e, text("status")]
+  assertEq(views.length, 2)
+  // An editor takes a share of the leftover, as a spacer does.
+  assertEq(e.weight(), 1)
+  assertEq(e.flex().weight(), 1)
+  assertEq(e.flex(3).weight(), 3)
+  val framed = e.frame(120, 40).padding(2).border(0x336699).background(0x101010).named("code")
+  val c = recorder()
+  render(column(views :+ framed), c, Rect(0, 0, 300, 200))
+  assert(snapshot(framed, recorder(), Rect(0, 0, 300, 200)).dump().contains("code"))
+
+@test("a frame gives an editor exactly the size asked for")
+editorFrame()
+  val e = codeEditor(document("a\nb\nc\nd"), 1)
+  // Framed, it no longer takes a share of the leftover, and a column gives it the height asked for,
+  // stretched across the column's width.
+  assertEq(e.weight(), 1)
+  assertEq(e.frame(160, 32).weight(), 0)
+  val tree = column([e.frame(160, 32).named("ed"), text("below").named("below")])
+  val snap = snapshot(tree, recorder(), Rect(0, 0, 400, 300))
+  assertEq(snap.clickPoint("ed").ok.get, (200, 16))
+  assertEq(snap.clickPoint("below").ok.get, (200, 40))
+
+@test("an editor scrolled by rows shows from the row it was scrolled to")
+scrolled()
+  val rows = (0 ..< 50).map(i -> s"line $i").mkString("\n")
+  val e = codeEditor(document(rows), 1, 400, 4)
+  render(e, recorder(), Rect(0, 0, 400, 64))
+  e.scrollBy(10, 0)
+  render(e, recorder(), Rect(0, 0, 400, 64))
+  assertEq(e.firstRow(), 10)
+  assertEq(e.firstColumn(), 0)
+  e.revealLine(40)
+  render(e, recorder(), Rect(0, 0, 400, 64))
+  assert(e.firstRow() <= 40 && 40 < e.firstRow() + 4, s"row 40 shown from ${e.firstRow()}")
+
+@test("a point on the editor names a document position")
+pointToPos()
+  val e = codeEditor(document("abc\nxyz"), 1)
+  render(e, recorder(), Rect(0, 0, 400, 64))
+  val p = e.posAt(0, 0)
+  assertEq(p.row, 0)

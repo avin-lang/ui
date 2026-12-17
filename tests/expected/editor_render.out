@@ -1,0 +1,113 @@
+-- editor
+clip 0,0 200x48
+fill 0,0 200x48 #2237999
+ink #8027525
+text 24,0 8x16 '1'
+unink
+fill 0,16 200x16 #1579814
+ink #15132911
+text 24,16 8x16 '2'
+unink
+ink #8027525
+text 24,32 8x16 '3'
+unink
+clip 40,0 160x48
+text 40,0 56x16 'fn main'
+fill 56,16 8x16 #3099251
+text 40,16 48x16 '  é🔎 x'
+text 40,32 24x16 'end'
+unclip
+unclip
+hit 0,0 200x48
+@1 text "1" [24,0 8x16]
+@2 text "2" [24,16 8x16]
+@3 text "3" [24,32 8x16]
+@4 text "fn main" [40,0 56x16]
+@5 text "  é🔎 x" [40,16 48x16]
+@6 text "end" [40,32 24x16]
+-- empty editor
+clip 0,0 120x16
+fill 0,0 120x16 #2237999
+fill 0,0 120x16 #1579814
+ink #15132911
+text 24,0 8x16 '1'
+unink
+clip 40,0 80x16
+unclip
+unclip
+hit 0,0 120x16
+@1 text "1" [24,0 8x16]
+-- framed editor
+clip 0,0 200x100
+fill 0,0 200x100 #2237999
+fill 0,0 200x16 #1579814
+ink #15132911
+text 24,0 8x16 '1'
+unink
+clip 40,0 160x100
+text 40,0 8x16 'a'
+unclip
+unclip
+hit 0,0 200x100
+@1 group name=code [0,0 200x100]
+  @2 text "1" [24,0 8x16]
+  @3 text "a" [40,0 8x16]
+weights 1 0
+-- framed editor in a column
+clip 0,0 200x16
+fill 0,0 200x16 #2237999
+fill 0,0 200x16 #1579814
+ink #15132911
+text 24,0 8x16 '1'
+unink
+ink #8027525
+text 24,16 8x16 '2'
+unink
+clip 40,0 160x16
+text 40,0 8x16 'a'
+text 40,16 8x16 'b'
+unclip
+fill 194,0 4x14 #2764602
+unclip
+hit 0,0 200x16
+text 0,16 200x16 'below'
+@1 group name=code [0,0 200x16]
+  @2 text "1" [24,0 8x16]
+  @3 text "a" [40,0 8x16]
+@4 text "below" [0,16 200x16]
+-- editor in a row
+clip 4,4 120x52
+fill 4,4 120x52 #2237999
+fill 4,4 120x16 #1579814
+ink #15132911
+text 28,4 8x16 '1'
+unink
+clip 44,4 80x52
+text 44,4 8x16 'x'
+unclip
+unclip
+hit 4,4 120x52
+text 128,22 32x16 'side'
+@1 text "1" [28,4 8x16]
+@2 text "x" [44,4 8x16]
+@3 text "side" [128,22 32x16]
+-- dock
+text 0,181 200x16 'tree'
+text 201,181 699x16 'centre'
+fill 200,0 1x379 #2764602
+text 0,432 900x16 'files'
+fill 0,379 900x1 #2764602
+@1 text "tree" name=tree [0,181 200x16]
+@2 text "centre" name=centre [201,181 699x16]
+@3 divider [197,0 7x379] value="200" range=180..100000
+@4 text "files" name=files [0,432 900x16]
+@5 divider [0,376 900x7] value="120" range=104..100000 vertical
+built [tree files]
+-- maximized
+text 0,242 900x16 'files'
+@1 text "files" name=files [0,242 900x16]
+built [files]
+-- nothing shown
+text 0,242 900x16 'centre'
+@1 text "centre" [0,242 900x16]
+built []

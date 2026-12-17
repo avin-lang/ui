@@ -1,6 +1,6 @@
 # ui
 
-User interfaces for Avin: syslui's views, controls and signals, and syslui-sdl's window and frame
+User interfaces for Avin: syslui's views, controls, signals, dock and code editor, and syslui-sdl's window and frame
 loop, bound for Avin; components and state written in Avin over them; and drawing and tapping a
 tree with no window.
 
@@ -146,6 +146,77 @@ later is the value the build shows.
 Every `set` is one write, whatever it writes, and `invalidate()` is one more; `writes()` answers how
 many there have been. The frame loop builds the tree again on the frame after the count has moved,
 so a program keeping its state in Avin variables changes them and calls `invalidate()`.
+
+## The dock
+
+syslui's **dock** is a centre that is always there and tool windows around it on three edges,
+`DockEdge.Left`, `DockEdge.Right` and `DockEdge.Bottom`, each edge showing at most one tool at a
+time. A `Dock` is the arrangement and lives as long as the application; `docked` is its view, built
+with the rest of the tree:
+
+| Function | |
+| --- | --- |
+| `dock(left, right, bottom, sideMin = 180, bottomMin = 104, centerWidth = 220, centerHeight = 140)` | A `Dock` whose side tools are as wide, and bottom tool as high, as the three `IntSignal`s hold; a drag on a rule writes its signal, and a double-click puts it back |
+| `d.register(id, edge, shown = false)` | Adds a tool; `Err` for an id that is empty, holds white space, or is taken |
+| `d.show(id)`, `d.hide(id)`, `d.toggle(id)` | Shows a tool, hiding what its edge showed; hides it; or flips it |
+| `d.move(id, edge)`, `d.cycle(id)` | Docks a tool on `edge`, or the next edge round, and shows it there |
+| `d.maximize(id)`, `d.restore()` | Shows one tool over the whole dock, or puts every tool back |
+| `d.has(id)`, `d.visible(id)`, `d.edgeOf(id)`, `d.shownAt(edge)`, `d.maximized()`, `d.ids()` | What the dock holds |
+| `docked(d, center, tool)` | The view of `d` around `center`; `tool(id)` is asked for the view of each tool that can be seen, and only those |
+
+Every command is a write, so the next frame builds the tree again, and a command naming an id that
+is not registered changes nothing.
+
+`d.arrangement()` is everything an application keeps between runs as a value, a
+`DockArrangement(left, right, bottom, places)` of `DockPlace(id, edge, shown)`s, and `d.apply(a)`
+takes one on. Its text form round-trips: `toText()` writes it, and `DockArrangement.parse(text)`
+reads it back or answers `Err(DockTextError(line, message))` for the first line that is wrong:
+
+```text
+dock 1
+sizes 260 244 192
+tool project left shown
+tool structure right hidden
+```
+
+A maximize is not part of an arrangement, and applying one ends it. A tool an arrangement lists that
+is not registered is passed over, and one it does not list keeps its place.
+
+## The code editor
+
+A `Document` is a text held as rows, with a caret and a selection, undo and redo, and the line
+ending of the text it was made from; `document(text)` makes one. A position is a `Pos(row, col)`,
+and **its column is a byte offset into the row's UTF-8**, the unit Avin's strings are sliced by, so
+`d.line(p.row).slice(0, p.col)` is the text before it; `displayColumn(s, col)` is the cell it is
+drawn in, a tab four cells, and `columnFor(s, x)` the column a cell falls in.
+
+| Method | |
+| --- | --- |
+| `lineCount()`, `line(row)`, `text()`, `selected()`, `lineEnding()` | The text; `text()` writes every break as the first one in the text was, `\n` or `\r\n` |
+| `caret()`, `anchor()`, `selStart()`, `selEnd()` | The selection, from the anchor to the caret, and in text order |
+| `go(row, col, extend)`, `selectRange(a, b)`, `selectAll()`, `vertical(delta, extend)`, `horizontal(delta, extend, byWord)` | Moves the caret, extending the selection or not; `vertical` moves `delta` rows, and `horizontal` one character or word in the direction of `delta`'s sign |
+| `insert(s)`, `erase(direction)` | Puts `s` in place of the selection, or erases it or one character before (`-1`) or after (`1`) the caret; each is one undo step |
+| `undo()`, `redo()`, `canUndo()`, `canRedo()`, `dirty()`, `markSaved()` | The history, and whether the text has changed since it was saved |
+| `find(query, from)`, `findNext(query)` | The next match at or after `from`, or selects the next match after the caret, wrapping round |
+
+`codeEditor(doc, id, width = 640, rows = 24, highlighter = plainHighlighter(), onClipboard)` is the
+`Editor` that draws a document in a grid of cells with line numbers, focused by a nonzero `id`. An
+`Editor` is a `View`: it goes in a `Vector[View]` and takes every modifier, `frame` included.
+`e.press(p)` gives it a key, a `Press(key, shift, ctrl, alt, cmd)` whose `Key.Typed(c)` letter is
+lower case, and answers an `Outcome`:
+
+| Key | `Outcome` |
+| --- | --- |
+| ⌘C, ⌘X | `Copy(text)`, `Cut(text)` of the selection, a cut already taken out as one undo step; `Handled` with nothing selected |
+| ⌘V | `Paste`: hand the clipboard to `e.paste(text)` |
+| ⌘Z, ⌘⇧Z, ⌘A | `Handled`, having undone, redone or selected everything |
+| anything not an editor's | `Ignored` |
+
+Keys reaching an editor through the window go to `onClipboard` instead, which is where an
+application reaches its clipboard. `e.scrollBy(rows, cols)`, `e.revealLine(row)`, `e.reveal()`,
+`e.firstRow()`, `e.firstColumn()` and `e.posAt(x, y)` place the text in the editor, and `e.spans(row)`
+are a row's colours as the highlighter gave them. The highlighter is a `LineHighlighter` handle;
+`plainHighlighter()`, which colours nothing, is the one Avin can make.
 
 ## The application
 
@@ -376,6 +447,8 @@ spawn(() ->
 - Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme and its
   `restyle`, keyboard input to a recording canvas, `on_event`, `on_frame` and the control socket;
   each is bound when something needs it.
+- A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
+  comes only from Sysl.
 
 ## Examples
 

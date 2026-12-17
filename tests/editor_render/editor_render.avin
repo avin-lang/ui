@@ -1,0 +1,50 @@
+module tests.editor_render
+
+// A code editor and a dock drawn on syslui's recording canvas, with no window, and read back as what
+// was drawn and as a snapshot.
+import tests.{assertSaid, say, sayLines}
+
+import dev.avinlang.ui.{
+  DockEdge, Pos, Rect, View, codeEditor, column, dock, docked, document, intSignal, recorder, render, row, snapshot, text
+}
+
+show(title: string, v: View, at: Rect)
+  say(s"-- $title")
+  val c = recorder()
+  render(v, c, at)
+  sayLines(c.dump())
+  sayLines(snapshot(v, recorder(), at).dump())
+
+@test("an editor and a dock are drawn and read back as a snapshot")
+editorRender()
+  val d = document("fn main\n  é🔎 x\r\nend")
+  d.selectRange(Pos(1, 2), Pos(1, 4))
+  show("editor", codeEditor(d, 1, 200, 3), Rect(0, 0, 200, 48))
+  show("empty editor", codeEditor(document(""), 2, 120, 1), Rect(0, 0, 120, 16))
+  show("framed editor", codeEditor(document("a"), 3).frame(80, 16).named("code"), Rect(0, 0, 200, 100))
+  val framed = codeEditor(document("a\nb"), 4).frame(80, 16)
+  say(s"weights ${codeEditor(document(""), 5).weight()} ${framed.weight()}")
+  show("framed editor in a column", column([framed.named("code"), text("below")]), Rect(0, 0, 200, 100))
+  show("editor in a row", row([codeEditor(document("x"), 6, 120, 2).padding(4), text("side")]), Rect(0, 0, 300, 60))
+  val Window = Rect(0, 0, 900, 500)
+  val dk = dock(intSignal(200), intSignal(190), intSignal(120))
+  _ = dk.register("tree", DockEdge.Left, true)
+  _ = dk.register("files", DockEdge.Bottom, true)
+  _ = dk.register("symbols", DockEdge.Right)
+  val built = Buffer[string]()
+  val tool = (id: string) ->
+    built.append(id)
+    text(id).named(id)
+  show("dock", docked(dk, text("centre").named("centre"), tool), Window)
+  say(s"built [${built.toVector.mkString(" ")}]")
+  dk.maximize("files")
+  built.clear()
+  show("maximized", docked(dk, text("centre"), tool), Window)
+  say(s"built [${built.toVector.mkString(" ")}]")
+  dk.restore()
+  dk.hide("tree")
+  dk.hide("files")
+  built.clear()
+  show("nothing shown", docked(dk, text("centre"), tool), Window)
+  say(s"built [${built.toVector.mkString(" ")}]")
+  assertSaid("editor_render")
