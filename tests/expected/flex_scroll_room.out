@@ -1,0 +1,4 @@
+48 @2 scroll name=list [0,16 200x16] value="0"
+64 @2 scroll name=list [0,16 200x32] value="0"
+120 @2 scroll name=list [0,16 200x88] value="0"
+400 @2 scroll name=list [0,16 200x368] value="0"

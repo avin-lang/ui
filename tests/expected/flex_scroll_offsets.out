@@ -1,0 +1,24 @@
+-- offset 16
+clip 0,0 200x48
+text 0,0 200x16 'row 1'
+text 0,16 200x16 'row 2'
+text 0,32 200x16 'row 3'
+unclip
+fill 192,0 8x48 #2237999 r4
+fill 192,3 8x24 #7040888 r4
+@1 scroll [0,0 200x48] value="16"
+  @2 text "row 1" [0,0 200x16]
+  @3 text "row 2" [0,16 200x16]
+  @4 text "row 3" [0,32 200x16]
+-- state offset 16
+clip 0,0 200x48
+text 0,0 200x16 'row 1'
+text 0,16 200x16 'row 2'
+text 0,32 200x16 'row 3'
+unclip
+fill 192,0 8x48 #2237999 r4
+fill 192,3 8x24 #7040888 r4
+@1 scroll [0,0 200x48] value="16"
+  @2 text "row 1" [0,0 200x16]
+  @3 text "row 2" [0,16 200x16]
+  @4 text "row 3" [0,32 200x16]

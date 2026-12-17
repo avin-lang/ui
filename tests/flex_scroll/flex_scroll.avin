@@ -1,0 +1,109 @@
+module tests.flex_scroll
+
+// A scroll with no height of its own, laid out and drawn on syslui's recording canvas with no window:
+// under `flex()` it fills what its column leaves, anywhere else it is as tall as its content up to the
+// room offered, and a drag past either end leaves its offset at that end.
+import tests.{assertSaid, say, sayLines}
+
+import dev.avinlang.ui.{
+  IntSignal, Rect, View, column, intSignal, recorder, render, scroll, snapshot, state, text
+}
+
+// Ten rows of 16 points, 160 tall.
+private rows() -> View = column((0 ..< 10).map(i -> text(s"row $i")).toVector)
+
+private show(title: string, v: View, at: Rect)
+  say(s"-- $title")
+  val c = recorder()
+  render(v, c, at)
+  sayLines(c.dump())
+  sayLines(snapshot(v, recorder(), at).dump())
+
+// The rectangle the view named `key` is shown in, as the snapshot reports it.
+private placed(v: View, key: string, at: Rect) -> string =
+  snapshot(v, recorder(), at).dump().lines.filter(l -> l.contains(key)).mkString("|")
+
+@test("a scroll under flex fills what its column leaves, between a header and a footer")
+fillsFlexParent()
+  val page = column([text("head"), scroll(rows(), intSignal(0)).flex().named("list"), text("foot")])
+  show("flex between header and footer", page, Rect(0, 0, 200, 100))
+  show(
+    "flex alone",
+    column([scroll(rows(), intSignal(0)).flex().named("list")]),
+    Rect(0, 0, 200, 50),
+  )
+  assertSaid("flex_scroll")
+
+@test("a scroll under flex grows and shrinks with the room its column is given")
+followsTheRoom()
+  for h in [48, 64, 120, 400]
+    val page = column(
+      [text("head"), scroll(rows(), intSignal(0)).flex().named("list"), text("foot")]
+    )
+    say(s"$h ${placed(page, "list", Rect(0, 0, 200, h))}")
+  assertSaid("flex_scroll_room")
+
+@test("a scroll with no flex is as tall as its content, up to the room it is offered")
+noFlex()
+  val short = column(
+    [scroll(column([text("one"), text("two")]), intSignal(0)).named("short"), text("after")]
+  )
+  say(placed(short, "short", Rect(0, 0, 200, 300)))
+  say(placed(short, "after", Rect(0, 0, 200, 300)))
+  val tall = column([scroll(rows(), intSignal(0)).named("tall")])
+  say(placed(tall, "tall", Rect(0, 0, 200, 50)))
+  assertSaid("flex_scroll_noflex")
+
+@test("an offset scrolls the content up, and a State[int] offset does as an IntSignal does")
+offsets()
+  val at = Rect(0, 0, 200, 48)
+  show("offset 16", column([scroll(rows(), intSignal(16)).flex()]), at)
+  show("state offset 16", column([scroll(rows(), state(16)).flex()]), at)
+  assertSaid("flex_scroll_offsets")
+
+// A press at `(100, 20)`, dragged to `y` and drawn there, then let go.
+private drag(v: View, y: int)
+  val at = Rect(0, 0, 200, 48)
+  val c = recorder()
+  c.point(100, 20, true)
+  render(v, c, at)
+  c.point(100, 20 + (y - 20) / 2, true)
+  render(v, c, at)
+  c.point(100, y, true)
+  render(v, c, at)
+  render(v, c, at)
+  c.release(100, y)
+  render(v, c, at)
+
+@test("a drag past the end leaves the offset at the end, and past the start at zero")
+clamps()
+  // Ten rows of 16 in a window 48 tall: the content travels 112.
+  val off: IntSignal = intSignal(0)
+  val v = column([scroll(rows(), off).flex()])
+  drag(v, -5000)
+  assertEq(off.read(), 112)
+  drag(v, 5000)
+  assertEq(off.read(), 0)
+  // A short drag moves by what it moved, and a second one past the end still stops there.
+  drag(v, -20)
+  val partway = off.read()
+  assert(0 < partway < 112)
+  drag(v, -5000)
+  assertEq(off.read(), 112)
+  // A State[int] clamps the same way.
+  val held = state(0)
+  val w = column([scroll(rows(), held).flex()])
+  drag(w, -5000)
+  assertEq(held.get(), 112)
+  drag(w, 5000)
+  assertEq(held.get(), 0)
+
+@test("content shorter than its window does not move however far it is dragged")
+shortContent()
+  val off = intSignal(0)
+  val v = column([scroll(column([text("only")]), off).flex()])
+  drag(v, -5000)
+  say(off.read())
+  drag(v, 5000)
+  say(off.read())
+  assertSaid("flex_scroll_short")

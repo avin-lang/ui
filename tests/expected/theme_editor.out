@@ -1,0 +1,63 @@
+-- dark
+clip 0,0 200x48
+fill 0,0 200x48 #2237999
+ink #8027525
+text 24,0 8x16 '1'
+unink
+fill 0,16 200x16 #1579814
+ink #15132911
+text 24,16 8x16 '2'
+unink
+ink #8027525
+text 24,32 8x16 '3'
+unink
+clip 40,0 160x48
+text 40,0 56x16 'fn main'
+fill 56,16 8x16 #3099251
+text 40,16 24x16 '  x'
+text 40,32 24x16 'end'
+unclip
+unclip
+hit 0,0 200x48
+-- light
+clip 0,0 200x48
+fill 0,0 200x48 #16777215
+ink #9935260
+text 24,0 8x16 '1'
+unink
+fill 0,16 200x16 #15330546
+ink #1711396
+text 24,16 8x16 '2'
+unink
+ink #9935260
+text 24,32 8x16 '3'
+unink
+clip 40,0 160x48
+text 40,0 56x16 'fn main'
+fill 56,16 8x16 #11981813
+text 40,16 24x16 '  x'
+text 40,32 24x16 'end'
+unclip
+unclip
+hit 0,0 200x48
+-- dark inside light
+clip 0,0 200x48
+fill 0,0 200x48 #2237999
+ink #8027525
+text 24,0 8x16 '1'
+unink
+fill 0,16 200x16 #1579814
+ink #15132911
+text 24,16 8x16 '2'
+unink
+ink #8027525
+text 24,32 8x16 '3'
+unink
+clip 40,0 160x48
+text 40,0 56x16 'fn main'
+fill 56,16 8x16 #3099251
+text 40,16 24x16 '  x'
+text 40,32 24x16 'end'
+unclip
+unclip
+hit 0,0 200x48

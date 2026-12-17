@@ -1,0 +1,3 @@
+@1 scroll name=short [0,0 200x32] value="0"
+@4 text "after" [0,32 200x16]
+@1 scroll name=tall [0,0 200x50] value="0"

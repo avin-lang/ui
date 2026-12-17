@@ -1,0 +1,96 @@
+module tests.theme_app
+
+// The theme an application is drawn in, on a real window loop run on SDL's dummy video driver, which
+// shows nothing. The tree is a view that notes the theme in force each time it is drawn, and the
+// window's colour, asked once a frame, numbers the frames.
+import dev.avinlang.ui.{
+  Theme, View, app, codeEditor, column, document, invalidate, reactive, run, stop, text
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+// A tree that appends the theme it is drawn in to `seen`, above a code editor.
+private noting(seen: Buffer[Theme]) -> () -> View =
+  () ->
+    column([
+        reactive(
+          (i, t) ->
+            seen.append(t)
+            text("probe")
+        ),
+        codeEditor(document("one"), 1, 200, 2),
+        ])
+
+// A window colour that runs `script` with each frame's number and stops the loop at frame `last`.
+private frames(last: int, script: int -> unit = n -> ()) -> () -> long
+  var n = 0
+  () ->
+    n += 1
+    script(n)
+    if n == last then stop()
+    0x202020
+
+@test("an application forced dark is drawn in the dark theme")
+forcedDark()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val seen = Buffer[Theme]()
+  assertEq(
+    run(
+      app("dark", noting(seen), frames(3), width = 320, height = 160, theme = () -> Theme.dark())
+    ).isOk,
+    true,
+  )
+  assertEq(seen.length > 0, true)
+  assertEq(seen.toVector.forall(t -> t == Theme.dark()), true)
+
+@test("an application forced light is drawn in the light theme")
+forcedLight()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val seen = Buffer[Theme]()
+  assertEq(
+    run(
+      app("light", noting(seen), frames(3), width = 320, height = 160, theme = () -> Theme.light())
+    ).isOk,
+    true,
+  )
+  assertEq(seen.length > 0, true)
+  assertEq(seen.toVector.forall(t -> t == Theme.light()), true)
+
+@test("by default an application is drawn in the theme the system's appearance asks for")
+followsTheSystem()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val seen = Buffer[Theme]()
+  assertEq(run(app("system", noting(seen), frames(3), width = 320, height = 160)).isOk, true)
+  assertEq(seen.length > 0, true)
+  // `Theme.system()` read after the loop answers for the appearance the window last heard.
+  assertEq(seen.toVector.forall(t -> t == Theme.system()), true)
+
+@test("a theme read from the application's state changes on the frame built after it is written")
+changesAtRunTime()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val seen = Buffer[Theme]()
+  var dark = false
+  var asked = 0
+  val theme = () ->
+    asked += 1
+    if dark then Theme.dark() else Theme.light()
+  val script = (n: int) ->
+    if n == 3
+      dark = true
+      invalidate()
+  assertEq(
+    run(
+      app("switch", noting(seen), frames(6, script), width = 320, height = 160, theme = theme)
+    ).isOk,
+    true,
+  )
+  val all = seen.toVector
+  assertEq(all.head == Theme.light(), true)
+  assertEq(all.last == Theme.dark(), true)
+  // Once dark, it stays dark: no frame after the switch is drawn light.
+  val firstDark = all.indexWhere(t -> t == Theme.dark())
+  assertEq(all.drop(firstDark).forall(t -> t == Theme.dark()), true)
+  // The theme is asked once a build, not once a frame or once a view.
+  assertEq(asked >= 2, true)

@@ -42,6 +42,9 @@ trait View
   onTap(f: () -> unit) -> View
   /// A stable name, which a snapshot reports and a tap by key finds.
   named(name: string) -> View
+  /// Draw this and everything inside it in the theme `f` answers, handed the theme in force around
+  /// it, so two restyles nest and the inner one sees the outer one's work.
+  restyle(f: (Theme) -> Theme) -> View
 
 /// One run of text.
 @sysl("sh.sysl.ui.text")
@@ -66,6 +69,12 @@ grid(children: Vector[View]) -> View
 /// `child` in a window `height` tall, scrolled down by `offset`.
 @sysl("sh.sysl.ui.scroll")
 scroll(child: View, offset: IntSignal, height: int) -> View
+
+/// `child` in a window as tall as layout makes it, scrolled down by `offset`: under `flex()` in a
+/// column it fills whatever the other children leave, and anywhere else it is as tall as its content,
+/// up to the room it is offered.
+@sysl("sh.sysl.ui.scroll")
+scroll(child: View, offset: IntSignal) -> View
 
 /// A line across its container, `thickness` thick.
 @sysl("sh.sysl.ui.divider")

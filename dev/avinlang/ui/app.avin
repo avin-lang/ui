@@ -39,6 +39,11 @@ private appOf(
 ///
 /// `font` is a font file to draw every text in, or `""` for one the machine has, and `size` the text
 /// size in points.
+///
+/// `theme` answers the theme the whole tree is drawn in, and is asked each time the tree is built.
+/// The default follows the system's light or dark setting, live; `() -> Theme.dark()` keeps the
+/// interface dark whatever the machine is set to, and a function reading the application's own state
+/// changes the theme at run time, on the next frame built after that state is written.
 app(
     title: string,
     tree: () -> View,
@@ -49,8 +54,24 @@ app(
     onQuit: () -> bool = () -> true,
     font: string = "",
     size: real = 15.0,
+    theme: () -> Theme = () -> Theme.system(),
 ) -> App =
-  appOf(title, tree, ground, width, height, e -> heard(e, onKey, onQuit), font, size, frameStarted)
+  appOf(
+    title,
+    () -> themed(tree, theme),
+    ground,
+    width,
+    height,
+    e -> heard(e, onKey, onQuit),
+    font,
+    size,
+    frameStarted,
+  )
+
+// The tree `tree` builds, drawn in the theme `theme` answers as it is built.
+private themed(tree: () -> View, theme: () -> Theme) -> View
+  val t = theme()
+  tree().restyle(_ -> t)
 
 // An SDL event, lent to `heard` for the call.
 @sysl("sh.sysl.sdl3.Event")

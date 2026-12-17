@@ -54,6 +54,8 @@ reads from the innermost view out: `text("hi").padding(8).panel()` is a padded l
 | `column(children, spacing = 0)`, `row(children, spacing = 0)` | Children top to bottom, or left to right, `spacing` apart; `children` is a `Vector[View]` |
 | `grid(children)` | Children on a grid of columns, each spanning what its `cell` says, the whole width without one |
 | `scroll(child, offset, height)` | `child` in a window `height` tall, scrolled down by an `IntSignal` |
+| `scroll(child, offset)` | `child` in a window as tall as layout makes it: under `flex()` in a column it fills what the other children leave, and anywhere else it is as tall as its content, up to the room offered |
+| `reactive(body)` | The view `body` builds each time it is drawn, from the [pointer over it and the theme in force](#hover) |
 | `divider(thickness = 1)` | A line across its container |
 
 | Modifier | Effect |
@@ -70,6 +72,7 @@ reads from the innermost view out: `text("hi").padding(8).panel()` is a padded l
 | `cell(span, offset = 0)` | `span` of a grid's columns after skipping `offset`; the last link of a chain |
 | `onTap(f)` | Calls `f` when tapped |
 | `named(name)` | A name a snapshot reports and a tap by key finds; nothing is drawn differently |
+| `restyle(f)` | Drawn, with everything inside it, in the [theme](#the-theme) `f` answers when handed the theme in force around it |
 
 `weight()` answers the shares a view asks of its container's leftover: 0 for a leaf and any modifier
 but `flex`, 1 for a spacer and `n` for `flex(n)`.
@@ -102,6 +105,49 @@ avin: trap: value out of range for u32 at main.avin:11:12
 
 ```text
 text("Saved").foreground(0xFFFFFF).padding(8).background(darken(0x3E9B5F, 20), 6)
+```
+
+A scroll's offset is the application's, an `IntSignal` or a `State[int]`, so it survives the tree
+being built again. A drag or the wheel moves it and stops it at either end; an offset the
+application sets is drawn as it is.
+
+```text
+val offset = state(0)
+column([header(), scroll(column(rows), offset).flex(), footer()])
+```
+
+### The theme
+
+`Theme` mirrors syslui's: one colour a `Role`, `onFill`, `ink`, `inert`, `ground`, `panel`, `edge`,
+`alt`, `selection`, the metrics `radius`, `pad`, `hoverLift`, `pressSink`, `edgeLift`, `soft` and
+`labelLift`, a `table: TableStyle`, the grid's `columns` and `gutter`, and `text: TextSizes`. Every
+control, the code editor included, reads its colours from the theme in force where it is drawn.
+`t.color(role)` answers a role's colour.
+
+| Function | Theme |
+| --- | --- |
+| `Theme.dark()` | The dark theme, which a tree is drawn in when nothing restyles it |
+| `Theme.light()` | The light theme |
+| `Theme.system()` | `Theme.dark()` while the machine is set to a dark interface, `Theme.light()` otherwise |
+| `appearance()` | The system's setting as the running window last heard it: `Appearance.Light` or `Appearance.Dark`; `Light` where the platform has none, and before `run` starts |
+
+`restyle(f)` is the modifier that changes it for a subtree; `f` is handed the theme in force around
+it, so two restyles nest and the inner one sees the outer one's work. An application's whole tree
+is drawn in the theme its `app(…, theme = …)` answers ([below](#theme-and-appearance)).
+
+```text
+editor.restyle(_ -> Theme.dark())
+```
+
+### Hover
+
+`reactive(body)` builds its view each time it is drawn, handing `body` an `Interaction` and the theme
+in force. `Interaction(hover, press)` mirrors syslui's: `hover` eases from 0 to 1 while the pointer
+rests over the rectangle the view was given, and `press` while it is held down inside it;
+`hovered()` and `pressed()` are each past one half.
+
+```text
+reactive((i, t) -> text(name).padding(4).background(if i.hovered() then t.selection else t.panel))
 ```
 
 ## Controls
@@ -222,7 +268,7 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 
 | Function | |
 | --- | --- |
-| `app(title, tree, ground, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0)` | An `App`: the window's title, the function building its tree, the function answering its colour, `0xRRGGBB`, its size in points, the application's keys and close request, and the font file and text size. Nothing is opened |
+| `app(title, tree, ground, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, the function answering its colour, `0xRRGGBB`, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. Nothing is opened |
 | `typing()` | Whether a view has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` with no window running |
 | `run(a)` | Opens the window and runs the frame loop until the window is closed or `stop()` is called; `Err` holds SDL's sentence where the window could not be made |
 | `stop()` | Ends the loop after the frame it is in |
@@ -271,6 +317,23 @@ and call `stop()` itself. The default answers `true`.
 
 `font` is the font file every text is drawn in, or `""` for one the machine has (Arial on a Mac), and
 `size` the text size in points; both are syslui-sdl's defaults when left out.
+
+### Theme and appearance
+
+`theme: () -> Theme` answers the [theme](#the-theme) the whole tree is drawn in, and is asked each
+time the tree is built. The default, `Theme.system()`, follows the machine's light or dark setting
+live: when the setting changes the window hears it and builds the tree again. Passing
+`() -> Theme.dark()` keeps the interface dark whatever the machine is set to, on a light-mode Mac
+and under SDL's dummy driver alike. A function reading the application's own state changes the
+theme at run time, from the next frame built after that state is written:
+
+```text
+val dark = state(true)
+run(app("Forge", tree, () -> 0x1C2030, theme = () -> if dark.get() then Theme.dark() else Theme.light()))
+```
+
+`ground`, the window's own colour behind the tree, is the application's and no theme's: an
+application following the system answers it from `appearance()` too.
 
 ## The clipboard
 
@@ -539,10 +602,14 @@ spawn(() ->
 
 ## What is not bound
 
-- Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme and its
-  `restyle`, keyboard input to a recording canvas, the SDL events other than keys and the close
-  request (the wheel, the pointer, drops), the application's own `on_frame`, `on_pause` and
-  `on_resume`, the GPU device and the control socket; each is bound when something needs it.
+- Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme-picked
+  modifiers `ground(pick)` and `outline(pick)`, keyboard input to a recording canvas, the SDL events
+  other than keys and the close request (the wheel, the pointer, drops), the application's own
+  `on_frame`, `on_pause` and `on_resume`, the GPU device and the control socket; each is bound when
+  something needs it.
+- Moving the keyboard's focus from code: syslui moves focus only when a field or an editor is
+  tapped, while it paints, and syslui-sdl offers no request an application can make between frames,
+  so there is nothing yet to bind.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 

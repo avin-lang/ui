@@ -44,7 +44,12 @@ object State
   signal(s: State[bool]) -> BoolSignal = link(s, boolSignal, g -> g.read(), (g, v) -> g.set(v))
 
   /// The signal a control reads and writes `s` through.
-  signal(s: State[string]) -> StringSignal = link(s, stringSignal, g -> g.read(), (g, v) -> g.set(v))
+  signal(s: State[string]) -> StringSignal = link(
+    s,
+    stringSignal,
+    g -> g.read(),
+    (g, v) -> g.set(v),
+  )
 
   private link[T, S](s: State[T], make: (T) -> S, read: (S) -> T, write: (S, T) -> unit) -> S
     s.handle match
@@ -89,7 +94,9 @@ class Scope private (private val node: Node)
     if i < n.slots.length
       n.slots(i) match
         kept: T -> kept
-        _ -> fail("a component asked for the values it keeps in a different order from its last build")
+        _ -> fail(
+          "a component asked for the values it keeps in a different order from its last build"
+        )
     else
       val made = make
       n.slots.append(made)
@@ -148,7 +155,9 @@ private innermost() -> Node
 
 private child(parent: Node, key: string, body: (Scope) -> View) -> View
   val n = parent.children.getOrElseUpdate(key, Node(parent.builds))
-  if n.built == parent.builds.current then fail(s"two components built under one parent have the key '${key.drop(1)}'")
+  if n.built == parent.builds.current then fail(
+    s"two components built under one parent have the key '${key.drop(1)}'"
+  )
   enter(n, () -> body(Scope(n)))
 
 private enter(n: Node, body: () -> View) -> View
@@ -170,14 +179,18 @@ private enter(n: Node, body: () -> View) -> View
 switch(on: State[bool], role: Role = Primary) -> View = switch(State.signal(on), role)
 
 /// A box and its label over `on`.
-checkbox(on: State[bool], label: string, role: Role = Primary) -> View = checkbox(State.signal(on), label, role)
+checkbox(
+    on: State[bool],
+    label: string,
+    role: Role = Primary,
+) -> View = checkbox(State.signal(on), label, role)
 
 /// One option of a group over `chosen`: tapping it makes `chosen` hold `at`.
 radio(
     chosen: State[int],
     at: int,
     label: string,
-    role: Role = Primary
+    role: Role = Primary,
 ) -> View = radio(State.signal(chosen), at, label, role)
 
 /// A column of options over `chosen`, one for each label, by index.
@@ -185,7 +198,7 @@ radioGroup(
     labels: Vector[string],
     chosen: State[int],
     role: Role = Primary,
-    spacing: int = 6
+    spacing: int = 6,
 ) -> View = radioGroup(labels, State.signal(chosen), role, spacing)
 
 /// A slider over the whole numbers from `lo` to `hi` over `value`.
@@ -196,7 +209,7 @@ slider(
     width: int,
     step: int = 0,
     role: Role = Primary,
-    id: int = 0
+    id: int = 0,
 ) -> View = slider(State.signal(value), lo, hi, width, step, role, id)
 
 /// A slider over the reals from `lo` to `hi` over `value`.
@@ -207,7 +220,7 @@ slider(
     width: int,
     step: real = 0.0,
     role: Role = Primary,
-    id: int = 0
+    id: int = 0,
 ) -> View = slider(State.signal(value), lo, hi, width, step, role, id)
 
 /// One line of editable text over `text`, focused by its nonzero `id`.
@@ -217,7 +230,7 @@ textField(
     width: int = 200,
     hint: string = "",
     onEnter: () -> unit = () -> (),
-    onEscape: () -> unit = () -> ()
+    onEscape: () -> unit = () -> (),
 ) -> View = textField(State.signal(text), id, width, hint, onEnter, onEscape)
 
 /// Several lines of editable text over `text`, `rows` tall.
@@ -227,11 +240,23 @@ textArea(
     width: int = 320,
     rows: int = 5,
     hint: string = "",
-    onEscape: () -> unit = () -> ()
+    onEscape: () -> unit = () -> (),
 ) -> View = textArea(State.signal(text), id, width, rows, hint, onEscape)
 
 /// Tab headers over `chosen`, and below them the view `body` answers for the chosen index.
-tabs(labels: Vector[string], chosen: State[int], body: (int) -> View) -> View = tabs(labels, State.signal(chosen), body)
+tabs(
+    labels: Vector[string],
+    chosen: State[int],
+    body: (int) -> View,
+) -> View = tabs(labels, State.signal(chosen), body)
 
 /// `child` in a window `height` tall, scrolled down by `offset`.
-scroll(child: View, offset: State[int], height: int) -> View = scroll(child, State.signal(offset), height)
+scroll(
+    child: View,
+    offset: State[int],
+    height: int,
+) -> View = scroll(child, State.signal(offset), height)
+
+/// `child` in a window as tall as layout makes it, scrolled down by `offset`; under `flex()` it fills
+/// what its column leaves.
+scroll(child: View, offset: State[int]) -> View = scroll(child, State.signal(offset))

@@ -1,0 +1,144 @@
+module tests.theme
+
+// The theme with no window: the two syslui ships, a code editor drawn in each on the recording
+// canvas, restyles nesting, the appearance before any window runs, and a view drawn from the pointer
+// over it.
+import tests.{assertSaid, say, sayLines}
+
+import dev.avinlang.ui.{
+  Appearance, Error, Interaction, Pos, Primary, Rect, Theme, View, appearance, codeEditor, column,
+  document, reactive, recorder, render, row, text
+}
+
+private drawn(v: View, at: Rect) -> string
+  val c = recorder()
+  render(v, c, at)
+  c.dump()
+
+private editor() -> View
+  val d = document("fn main\n  x\nend")
+  d.selectRange(Pos(1, 2), Pos(1, 3))
+  codeEditor(d, 1, 200, 3)
+
+val At = Rect(0, 0, 200, 48)
+
+@test("a code editor forced dark is drawn in the dark theme's ground, ink, numbers and selection")
+editorForcedDark()
+  say("-- dark")
+  sayLines(drawn(editor().restyle(_ -> Theme.dark()), At))
+  say("-- light")
+  sayLines(drawn(editor().restyle(_ -> Theme.light()), At))
+  // Forced dark inside a light tree is dark: the innermost restyle is the one in force.
+  say("-- dark inside light")
+  sayLines(drawn(editor().restyle(_ -> Theme.dark()).restyle(_ -> Theme.light()), At))
+  assertSaid("theme_editor")
+
+@test("forced dark draws exactly what an unstyled tree draws, and light draws something else")
+darkIsTheDefault()
+  assertEq(drawn(editor().restyle(_ -> Theme.dark()), At), drawn(editor(), At))
+  assert(drawn(editor().restyle(_ -> Theme.light()), At) != drawn(editor(), At))
+
+@test("the two themes are syslui's, and a role's colour is read from the theme")
+themes()
+  val d = Theme.dark()
+  val l = Theme.light()
+  say(
+    s"dark ink ${d.ink} ground ${d.ground} panel ${d.panel} selection ${d.selection} radius ${d.radius}"
+  )
+  say(
+    s"light ink ${l.ink} ground ${l.ground} panel ${l.panel} selection ${l.selection} radius ${l.radius}"
+  )
+  say(s"dark table ${d.table.head} ${d.table.headInk} ${d.table.striped} ${d.table.pad}")
+  say(s"text ${d.text.display} ${d.text.title} ${d.text.body} ${d.text.caption}")
+  say(
+    s"roles ${d.color(Primary) == d.primary} ${d.color(Error) == d.error} ${l.color(Error) == l.error}"
+  )
+  say(s"equal ${Theme.dark() == d} ${d == l}")
+  assertSaid("theme_values")
+
+@test("a restyle hands its function the theme in force around it, so two nest")
+restylesNest()
+  val seen = Buffer[Theme]()
+  val probe = (t: Theme) ->
+    seen.append(t)
+    t
+  // Unstyled, the function is handed the dark theme.
+  render(text("a").restyle(probe), recorder(), At)
+  assertEq(seen.toVector.last == Theme.dark(), true)
+  // Inside a light restyle it is handed the light one.
+  seen.clear()
+  render(text("a").restyle(probe).restyle(_ -> Theme.light()), recorder(), At)
+  assertEq(seen.toVector.last == Theme.light(), true)
+  // An edit of the theme in force reaches what is inside: the selection recoloured on a light tree.
+  val recoloured = (t: Theme) ->
+    Theme(
+      t.primary,
+      t.secondary,
+      t.accent,
+      t.success,
+      t.warning,
+      t.error,
+      t.onFill,
+      t.ink,
+      t.inert,
+      t.ground,
+      t.panel,
+      t.edge,
+      t.alt,
+      0x123456,
+      t.radius,
+      t.pad,
+      t.hoverLift,
+      t.pressSink,
+      t.edgeLift,
+      t.soft,
+      t.labelLift,
+      t.table,
+      t.columns,
+      t.gutter,
+      t.text,
+    )
+  val out = drawn(editor().restyle(recoloured).restyle(_ -> Theme.light()), At)
+  assertEq(out.contains(s"#${0x123456}"), true)
+  assertEq(out.contains(s"#${Theme.light().ground}"), true)
+
+@test("before any window runs the appearance reads as Light, and the system theme is the light one")
+appearanceBeforeRun()
+  assertEq(appearance() == Appearance.Light, true)
+  assertEq(Theme.system() == Theme.light(), true)
+
+@test("a reactive view is built from where the pointer is and the theme in force")
+hover()
+  val heard = Buffer[string]()
+  val v = column([
+      reactive(
+        (i, t) ->
+          heard.append(s"${i.hovered()} ${i.pressed()} ${t == Theme.light()}")
+          text("row").background(if i.hovered() then t.selection else t.panel)
+      ),
+      text("below"),
+      ]).restyle(_ -> Theme.light())
+  val c = recorder()
+  c.point(100, 200)
+  render(v, c, At)
+  say(heard.toVector.last)
+  // The pointer comes over the row; the hover eases in over the frames drawn while it rests there.
+  c.point(4, 4)
+  for _ in 0 ..< 30 do render(v, c, At)
+  say(heard.toVector.last)
+  c.point(4, 4, true)
+  for _ in 0 ..< 30 do render(v, c, At)
+  say(heard.toVector.last)
+  c.release(4, 4)
+  c.point(100, 200)
+  for _ in 0 ..< 30 do render(v, c, At)
+  say(heard.toVector.last)
+  assertSaid("theme_hover")
+
+@test("an interaction is a value: its flags are the eased amounts past one half")
+interaction()
+  assertEq(Interaction(0.0, 0.0).hovered(), false)
+  assertEq(Interaction(0.5, 0.5).hovered(), false)
+  assertEq(Interaction(0.51, 0.0).hovered(), true)
+  assertEq(Interaction(1.0, 0.6).pressed(), true)
+  assertEq(Interaction(1.0, 0.5).pressed(), false)
