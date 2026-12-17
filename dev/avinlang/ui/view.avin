@@ -1,12 +1,13 @@
 module dev.avinlang.ui
 
-// The view tree: syslui's `View` trait held as a handle, the leaves and containers that make one,
-// and the modifiers that wrap one view in another.
+// The view tree: syslui's `View` trait, the leaves and containers that make one, and the modifiers
+// that wrap one view in another.
 
 /// A node of the view tree. Every modifier answers a new view wrapping this one, so a chain reads
-/// left to right from the innermost view out: `text("hi").padding(8).panel()`.
+/// left to right from the innermost view out: `text("hi").padding(8).panel()`. A handle whose Sysl
+/// type is a view, such as `Editor`, is one too, and takes the same modifiers.
 @sysl("sh.sysl.ui.View")
-class View
+trait View
   /// Inset by `n` on every side.
   padding(n: int) -> View
   /// Inset on the sides named, and nowhere else.

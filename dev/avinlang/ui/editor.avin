@@ -96,7 +96,7 @@ data Outcome
   Paste
 
 @sysl("sh.sysl.ui.Editor")
-class Editor
+class Editor: View
   press(p: Press) -> Outcome
   paste(text: string)
   findNext(query: string) -> bool
