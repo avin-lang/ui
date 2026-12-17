@@ -240,6 +240,26 @@ answer below 0 or past `0xFFFFFFFF` stops the program.
 Only the account at the screen can open a window: `run` from a process with no window session waits
 for one for ever. A test draws with no window instead.
 
+## The clipboard
+
+| Function | |
+| --- | --- |
+| `clipboardText()` | The clipboard's text as an `Option[string]`: `None` when it holds no text, or only the empty string |
+| `setClipboardText(text)` | Replaces the clipboard's text; `false` when SDL refused |
+
+```avin
+if setClipboardText(selection) then status.set("copied")
+clipboardText() match
+  Some(t) -> insert(t)
+  None -> ()
+```
+
+The clipboard is SDL's, which `run` brings up with the window, so both calls belong in a running
+application: in `tree`, a control's callback or work posted to the main thread. With SDL not up,
+writing answers `false` and reading `None`. What SDL answers is copied into a string of the
+program's own. On SDL's dummy video driver the clipboard is SDL's own, kept in the process, which
+is how `tests/clipboard` checks it with no display.
+
 ## Drawing with no window
 
 syslui's **recording canvas** lays a tree out against a fixed font, eight points a byte and sixteen
@@ -447,6 +467,9 @@ spawn(() ->
 - Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme and its
   `restyle`, keyboard input to a recording canvas, `on_event`, `on_frame` and the control socket;
   each is bound when something needs it.
+- File dialogs: sdl3's `ask_open_file`, `ask_save_file` and `ask_open_folder` take the window as
+  an `Option[&Window]`, and a handle crosses into Sysl only by itself, never inside an `Option`.
+  Without the window, macOS runs the panel modally and the frame loop stops drawing until it closes.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 

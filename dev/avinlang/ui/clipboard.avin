@@ -1,0 +1,20 @@
+module dev.avinlang.ui
+
+// The system clipboard's text, through SDL. SDL copies what it answers into a string of the
+// program's own, so nothing here points into storage SDL keeps. The clipboard is SDL's video
+// subsystem's, which `run` brings up: while a window runs, both calls reach the system clipboard,
+// and with SDL not up, reading answers `None` and writing answers `false`.
+
+@sysl("sh.sysl.sdl3.clipboard_text")
+private clipboardTextOf() -> string
+
+@sysl("sh.sysl.sdl3.has_clipboard_text")
+private holdsClipboardText() -> bool
+
+/// The clipboard's text, or `None` when it holds no text, or only the empty string.
+clipboardText() -> Option[string] = if holdsClipboardText() then Some(clipboardTextOf()) else None
+
+/// Replace the clipboard's text with `text`; `false` when SDL refused, as it does with no video
+/// subsystem up.
+@sysl("sh.sysl.sdl3.set_clipboard_text")
+setClipboardText(text: string) -> bool

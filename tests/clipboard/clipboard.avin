@@ -1,0 +1,76 @@
+module tests.clipboard
+
+// The clipboard with no window: SDL's video subsystem up on its dummy driver, whose clipboard is
+// SDL's own, kept in the process. Each test runs in a process of its own, so each starts with SDL
+// down and the clipboard empty.
+import dev.avinlang.ui.{clipboardText, setClipboardText}
+
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.init", named)
+private initVideo() -> bool
+
+// Bring SDL's video subsystem up with no display.
+private headless()
+  assert(setHint("SDL_VIDEO_DRIVER", "dummy"))
+  assert(initVideo())
+
+@test("text written to the clipboard reads back")
+roundTrip()
+  headless()
+  assert(setClipboardText("hello, avin"))
+  assertEq(clipboardText(), Some("hello, avin"))
+
+@test("a clipboard nothing has written holds no text")
+nothingWritten()
+  headless()
+  assertEq(clipboardText(), None)
+
+@test("writing the empty string leaves no text")
+emptyText()
+  headless()
+  assert(setClipboardText("something"))
+  _ = setClipboardText("")
+  assertEq(clipboardText(), None)
+
+@test("a second write replaces the first")
+overwrite()
+  headless()
+  assert(setClipboardText("first"))
+  assert(setClipboardText("second"))
+  assertEq(clipboardText(), Some("second"))
+
+@test("text beyond ASCII reads back unchanged")
+unicode()
+  headless()
+  val s = "naïve café — 日本語 🎉"
+  assert(setClipboardText(s))
+  assertEq(clipboardText(), Some(s))
+
+@test("lines and tabs read back unchanged")
+lines()
+  headless()
+  val s = "one\n\ttwo\r\nthree\n"
+  assert(setClipboardText(s))
+  assertEq(clipboardText(), Some(s))
+
+@test("a long text reads back whole")
+long()
+  headless()
+  val s = "0123456789".repeat(20000)
+  assert(setClipboardText(s))
+  assertEq(clipboardText().map(t -> t.byteLength), Some(200000))
+  assertEq(clipboardText(), Some(s))
+
+@test("reading it twice answers the same text")
+readTwice()
+  headless()
+  assert(setClipboardText("twice"))
+  assertEq(clipboardText(), Some("twice"))
+  assertEq(clipboardText(), Some("twice"))
+
+@test("with SDL not up, writing is refused and reading answers no text")
+sdlDown()
+  assertEq(setClipboardText("refused"), false)
+  assertEq(clipboardText(), None)
