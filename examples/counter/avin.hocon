@@ -1,0 +1,5 @@
+package { name = "ui-counter", version = "0.1.0", description = "A window with a count and a button that adds one, through the ui package's components" }
+
+dependencies {
+  ui { path = "../.." }
+}
