@@ -1,0 +1,292 @@
+module tests.dialogs
+
+// File dialogs with no display. SDL is told to use a dialog driver that does not exist, so every
+// request reaches SDL, which answers at once with a failure and puts no panel up; the answer still
+// waits for a delivery, as a real one does. Each test runs in a process of its own, so each starts
+// with SDL down and nothing asked. The driver is named in every test that asks: with SDL's own
+// driver, a dialog asked for here would wait for a window session for ever.
+import tests.{assertSaid, say}
+
+import dev.avinlang.ui.{
+  app, Cancelled, Chosen, DialogResult, dialogsWaiting, Failed, FileFilter, openFile, openFolder,
+  post, run, saveFile, stop, text
+}
+
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.init", named)
+private initEvents(flags: long) -> bool
+
+@sysl("sh.sysl.sdl3.deliver_dialogs")
+private deliverDialogs() -> int
+
+// SDL's events subsystem, which is all a dialog needs before it is put up.
+private eventsUp()
+  assert(initEvents(0x4000))
+
+// A dialog driver no platform has, so SDL answers every request with a failure.
+private noDriver()
+  assert(setHint("SDL_FILE_DIALOG_DRIVER", "no-such-backend"))
+
+// What a callback was answered, in the order the answers ran.
+private recorder(
+    into: Buffer[DialogResult]
+) -> DialogResult -> unit = (r: DialogResult) -> into.append(r)
+
+private failure(r: DialogResult) -> Option[string] = r match
+  Failed(m) -> Some(m)
+  _ -> None
+
+// The one answer recorded, which SDL's failure, saying why.
+private failedOnce(seen: Buffer[DialogResult])
+  assertEq(seen.length, 1)
+  val m = failure(seen(0))
+  assert(m.isDefined)
+  assert(m.map(t -> t.byteLength > 0) == Some(true))
+
+@test("delivering with nothing asked runs nothing")
+nothingAsked()
+  assertEq(deliverDialogs(), 0)
+  assertEq(dialogsWaiting(), 0)
+
+@test("delivering with SDL up and nothing asked runs nothing")
+nothingAskedSdlUp()
+  eventsUp()
+  assertEq(deliverDialogs(), 0)
+  assertEq(deliverDialogs(), 0)
+  assertEq(dialogsWaiting(), 0)
+
+@test("an answer waits for a delivery, even one SDL gives at once")
+answerWaits()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen))
+  assertEq(seen.length, 0)
+  assertEq(dialogsWaiting(), 1)
+  assertEq(deliverDialogs(), 1)
+  failedOnce(seen)
+  assertEq(dialogsWaiting(), 0)
+
+@test("an answer runs once, and a later delivery runs nothing")
+answerOnce()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen))
+  assertEq(deliverDialogs(), 1)
+  assertEq(deliverDialogs(), 0)
+  failedOnce(seen)
+
+@test("openFile with every parameter left out reaches SDL")
+openFileDefaults()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen))
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFile with an empty filter list reaches SDL")
+openFileNoFilters()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen), filters = [])
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFile with one filter reaches SDL")
+openFileOneFilter()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen), filters = [FileFilter("Images", "png;jpg")])
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFile with many filters reaches SDL")
+openFileManyFilters()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  val filters = Vector.tabulate(64, i -> FileFilter(s"Kind $i", s"k$i;x$i"))
+  openFile(recorder(seen), filters = filters)
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("a filter of empty strings, of everything and beyond ASCII reaches SDL")
+openFileOddFilters()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  val filters = [FileFilter("", ""), FileFilter("Everything", "*"), FileFilter("画像 — naïve", "png")]
+  openFile(recorder(seen), filters = filters)
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFile with a location and many reaches SDL")
+openFileEverything()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen), filters = [FileFilter("Text", "txt")], location = "/tmp/", many = true)
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFile with a location naming a file reaches SDL")
+openFileLocatedFile()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen), location = "/tmp/notes.txt")
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("saveFile with every parameter left out reaches SDL")
+saveFileDefaults()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  saveFile(recorder(seen))
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("saveFile with filters and a location reaches SDL")
+saveFileEverything()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  saveFile(
+    recorder(seen),
+    filters = [FileFilter("PNG", "png"), FileFilter("JPEG", "jpg;jpeg")],
+    location = "/tmp/out.png",
+  )
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFolder with every parameter left out reaches SDL")
+openFolderDefaults()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFolder(recorder(seen))
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("openFolder with a location and many reaches SDL")
+openFolderEverything()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFolder(recorder(seen), location = "/tmp/", many = true)
+  _ = deliverDialogs()
+  failedOnce(seen)
+
+@test("three dialogs are delivered in one call, each to its own answer")
+threeAtOnce()
+  eventsUp()
+  noDriver()
+  val opened = Buffer[DialogResult]()
+  val saved = Buffer[DialogResult]()
+  val folders = Buffer[DialogResult]()
+  openFile(recorder(opened))
+  saveFile(recorder(saved))
+  openFolder(recorder(folders))
+  assertEq(dialogsWaiting(), 3)
+  assertEq(deliverDialogs(), 3)
+  failedOnce(opened)
+  failedOnce(saved)
+  failedOnce(folders)
+  assertEq(dialogsWaiting(), 0)
+
+@test("answers run in the order they were asked when SDL answers each at once")
+answerOrder()
+  eventsUp()
+  noDriver()
+  val order = Buffer[string]()
+  openFile(r -> order.append("file"))
+  openFolder(r -> order.append("folder"))
+  saveFile(r -> order.append("save"))
+  _ = deliverDialogs()
+  assertEq(order.toVector, ["file", "folder", "save"])
+
+@test("an answer may ask again, and a later delivery runs that one")
+askAgain()
+  eventsUp()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(r ->
+    seen.append(r)
+    openFolder(recorder(seen)))
+  assertEq(deliverDialogs(), 1)
+  assertEq(seen.length, 1)
+  assertEq(dialogsWaiting(), 1)
+  assertEq(deliverDialogs(), 1)
+  assertEq(seen.length, 2)
+  assertEq(dialogsWaiting(), 0)
+
+@test("an answer may capture and change the program's own state")
+answerCaptures()
+  eventsUp()
+  noDriver()
+  var failures = 0
+  for i in 0 ..< 5 do openFile(r -> if failure(r).isDefined then failures += 1)
+  assertEq(deliverDialogs(), 5)
+  assertEq(failures, 5)
+
+@test("with SDL not up, asking still answers, with a failure")
+sdlDown()
+  noDriver()
+  val seen = Buffer[DialogResult]()
+  openFile(recorder(seen), filters = [FileFilter("Text", "txt")], location = "/tmp/")
+  assertEq(deliverDialogs(), 1)
+  failedOnce(seen)
+
+@test("a choice holds its paths in order, and the three answers are told apart")
+resultShapes()
+  val chosen: DialogResult = Chosen(["/a/one.txt", "/b/two words.txt", "/c/日本語"])
+  val one: DialogResult = Chosen(["/only"])
+  val cancelled: DialogResult = Cancelled
+  val failed: DialogResult = Failed("no panel")
+  chosen match
+    Chosen(ps) -> assertEq(ps, ["/a/one.txt", "/b/two words.txt", "/c/日本語"])
+    _ -> assert(false)
+  one match
+    Chosen(ps) -> assertEq(ps.length, 1)
+    _ -> assert(false)
+  assert(cancelled match
+    Cancelled -> true
+    _ -> false)
+  assertEq(failure(failed), Some("no panel"))
+  assertEq(failure(cancelled), None)
+  assertEq(failure(chosen), None)
+
+@test("a filter keeps its name and pattern")
+filterFields()
+  val f = FileFilter("Video files", "mp4;mov;mkv")
+  assertEq(f.name, "Video files")
+  assertEq(f.pattern, "mp4;mov;mkv")
+  val all = FileFilter("Everything", "*")
+  assertEq(all.pattern, "*")
+
+@test("the frame loop delivers an answer at the start of the next frame, with the window running")
+frameDelivery()
+  assert(setHint("SDL_VIDEO_DRIVER", "dummy"))
+  noDriver()
+  var frames = 0
+  val ground: () -> long = () ->
+    frames += 1
+    if frames == 1
+      say(s"asked in frame 1 with ${dialogsWaiting()} waiting")
+      saveFile(
+        r -> say(s"answered at the start of frame ${frames + 1}: ${failure(r).isDefined}"),
+        location = "/tmp/a.txt",
+      )
+      post(() -> say(s"posted work sees ${dialogsWaiting()} waiting"))
+    if frames == 3 then stop()
+    0x202020
+  say(run(app("dialogs", () -> text("dialogs"), ground, width = 160, height = 120)).isOk)
+  say(s"${dialogsWaiting()} waiting after the loop")
+  assertSaid("dialogs")

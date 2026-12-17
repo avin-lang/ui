@@ -260,6 +260,49 @@ writing answers `false` and reading `None`. What SDL answers is copied into a st
 program's own. On SDL's dummy video driver the clipboard is SDL's own, kept in the process, which
 is how `tests/clipboard` checks it with no display.
 
+## File dialogs
+
+| Function | |
+| --- | --- |
+| `openFile(answer, filters = [], location = "", many = false)` | Asks the user to pick an existing file, or several with `many` |
+| `openFolder(answer, location = "", many = false)` | Asks the user to pick a folder, or several with `many` |
+| `saveFile(answer, filters = [], location = "")` | Asks the user to name a file to write; the panel asks before choosing one that exists |
+| `dialogsWaiting()` | How many dialogs have been asked for whose `answer` has not yet run |
+
+Each call puts up the system's own panel and returns at once. `answer`, a `DialogResult -> unit`,
+runs once, at the start of a later frame, with one of:
+
+| `DialogResult` | |
+| --- | --- |
+| `Chosen(paths)` | The paths chosen, a `Vector[string]` never empty. A saved file's path need not exist yet |
+| `Cancelled` | The user dismissed the panel |
+| `Failed(message)` | The dialog could not be shown, or failed while up, in SDL's words |
+
+```avin
+val images = [FileFilter("Images", "png;jpg"), FileFilter("Everything", "*")]
+openFile(opened, filters = images)
+
+opened(r: DialogResult) = r match
+  Chosen(paths) -> load(paths(0))
+  Cancelled -> ()
+  Failed(m) -> status.set(m)
+```
+
+A `FileFilter(name, pattern)` is what the user reads and the extensions it allows, separated by
+semicolons with no dots, or `"*"` for everything. Filters are advisory: a platform may ignore them,
+or let the user step round them, so a chosen path is never known to match. `location` is a folder
+when it ends in a separator, and otherwise a folder and a name to start from.
+
+The answer is delivered by the frame loop at the start of a frame, just after the work other
+threads have posted and before the tree is built again, so it runs on the main thread, as inbox
+handlers and posted work do, and what it writes to the interface's state is built in that frame;
+when the loop ends, `run` delivers what has landed before it returns. A dialog is asked for on the
+main thread: in `tree`, a control's callback, posted work or another dialog's answer. The
+running window is passed to SDL, so on macOS the panel is a sheet on it and the window goes on
+drawing; asked for with no window running, macOS runs the panel modally and the call returns only
+once the user is done. `tests/dialogs` checks every call with no display by naming a dialog driver
+that does not exist, which SDL answers with `Failed`.
+
 ## Drawing with no window
 
 syslui's **recording canvas** lays a tree out against a fixed font, eight points a byte and sixteen
@@ -467,9 +510,6 @@ spawn(() ->
 - Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme and its
   `restyle`, keyboard input to a recording canvas, `on_event`, `on_frame` and the control socket;
   each is bound when something needs it.
-- File dialogs: sdl3's `ask_open_file`, `ask_save_file` and `ask_open_folder` take the window as
-  an `Option[&Window]`, and a handle crosses into Sysl only by itself, never inside an `Option`.
-  Without the window, macOS runs the panel modally and the frame loop stops drawing until it closes.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 

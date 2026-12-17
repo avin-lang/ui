@@ -28,16 +28,17 @@ app(title: string, tree: () -> View, ground: () -> long, width: int = 900, heigh
   appOf(title, tree, ground, width, height, frameStarted)
 
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
-// waiting for the main thread, before the loop decides whether to build the tree again, so what that
-// work writes is built in the same frame.
+// waiting for the main thread and the answers of the file dialogs that have answered, before the loop
+// decides whether to build the tree again, so what they write is built in the same frame.
 private frameStarted(dt: real)
   handlePosted()
+  _ = deliverDialogs()
 
 @sysl("sh.sysl.ui_sdl.run", blocking)
 private runLoop(a: App) -> Result[unit, string]
 
 /// Open the window and run its frame loop until the window is closed or `stop()` is called, then run
-/// the work still waiting for the main thread. Answers SDL's own sentence where the window or its
+/// the work still waiting for the main thread and the file dialogs' answers that have landed. Answers SDL's own sentence where the window or its
 /// renderer could not be made. The window runs on the main thread's own code, whose frames run the
 /// threads pinned to it; called on another thread, or on a pinned one, `run` stops the program. A
 /// pinned thread still parked when `run` returns stays parked, and runs again whenever the main thread
@@ -49,6 +50,7 @@ run(a: App) -> Result[unit, string]
   )
   val ran = runLoop(a)
   handlePosted()
+  _ = deliverDialogs()
   ran
 
 /// End the frame loop after the frame it is in.
