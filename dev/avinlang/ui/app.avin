@@ -149,6 +149,22 @@ private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e
 @sysl("sh.sysl.ui_sdl.typing")
 typing() -> bool
 
+/// Gives the keyboard to the view whose `id` is `id`, a text field or an editor made with that nonzero
+/// `id`. The request is applied once a frame, after that frame's events and before it is drawn, and
+/// the view that had the keyboard is told it lost it. Two requests in one frame leave the last, a tap
+/// in the same frame beats the request, and a call from `onKey` takes effect in the frame that heard the
+/// key, while one from the window's colour or another callback made while drawing takes effect a
+/// frame later. An `id` no view has yet holds the focus all the same: the old
+/// view loses the keyboard, `typing()` reads `true`, and the view with that `id` takes the keyboard on
+/// the first frame it is drawn.
+@sysl("sh.sysl.ui_sdl.focus")
+focus(id: int) -> unit
+
+/// Takes the keyboard from whichever view has it, with the same timing as `focus`, so that `typing()`
+/// reads `false` afterwards. The window's own focus is not touched.
+@sysl("sh.sysl.ui_sdl.focus_none")
+focusNone() -> unit
+
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
 // waiting for the main thread and the answers of the file dialogs that have answered, before the loop
 // decides whether to build the tree again, so what they write is built in the same frame.

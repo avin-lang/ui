@@ -270,6 +270,8 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 | --- | --- |
 | `app(title, tree, ground, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, the function answering its colour, `0xRRGGBB`, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. Nothing is opened |
 | `typing()` | Whether a view has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` with no window running |
+| `focus(id)` | Gives the keyboard to the text field or editor made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
+| `focusNone()` | Takes the keyboard from whichever view has it, applied as `focus` is, so `typing()` reads `false` afterwards |
 | `run(a)` | Opens the window and runs the frame loop until the window is closed or `stop()` is called; `Err` holds SDL's sentence where the window could not be made |
 | `stop()` | Ends the loop after the frame it is in |
 | `setTitle(title)` | Retitles the running window; `false` with none |
@@ -607,9 +609,6 @@ spawn(() ->
   other than keys and the close request (the wheel, the pointer, drops), the application's own
   `on_frame`, `on_pause` and `on_resume`, the GPU device and the control socket; each is bound when
   something needs it.
-- Moving the keyboard's focus from code: syslui moves focus only when a field or an editor is
-  tapped, while it paints, and syslui-sdl offers no request an application can make between frames,
-  so there is nothing yet to bind.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 

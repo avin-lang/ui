@@ -1,0 +1,192 @@
+module tests.app_focus
+
+// Moving the keyboard's focus from application code, on a real window loop run on SDL's dummy video
+// driver, which shows nothing. Each test asks for focus from the frame loop and then presses Backspace,
+// which a focused field or editor answers by deleting the character before its caret, so the text left
+// in each view says which one had the keyboard. What is pushed during frame n is heard in frame n + 1,
+// and the frame number comes from counting the calls to the window's colour, one a frame.
+import dev.avinlang.ui.{
+  Editor, Key, Press, app, codeEditor, column, document, focus, focusNone, invalidate, run, stop,
+  stringSignal, textField, typing
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+@sysl("sh.sysl.sdl3.key_event")
+private keyEvent(
+    windowId: long,
+    which: long,
+    scancode: int,
+    key: long,
+    mod: int,
+    down: bool,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+@sysl("sh.sysl.sdl3.key_from_scancode")
+private keyFromScancode(scancode: int) -> long
+
+// The frame a test gives up at.
+val Cap = 40
+
+// The key SDL names `name` going down.
+private key(name: string)
+  val sc = scancodeFromName(name).get
+  assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), 0, true)), true)
+
+// Deletes the last character of the focused view's text: the caret goes to the end of the line, and
+// Backspace removes the character before it.
+private erase()
+  key("End")
+  key("Backspace")
+
+// A window colour that numbers the frames into `frame`, runs `script` with each number, and stops the
+// loop at `Cap`.
+class Frames(script: int -> unit)
+  var frame = 0
+  ground() -> long
+    frame += 1
+    script(frame)
+    if frame == Cap then stop()
+    0x202020
+
+@test("focus(id) gives the keyboard to the field with that id, and keys go to it alone")
+focusField()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val a = stringSignal("ab")
+  val b = stringSignal("cd")
+  val d = document("xy")
+  val ui = column([textField(a, 1), textField(b, 2), codeEditor(d, 3, width = 300, rows = 3)])
+  var typingAfter = false
+  val script = (n: int) ->
+    if n == 2 then focus(2)
+    if n == 4 then erase()
+    if n == 6
+      typingAfter = typing()
+      stop()
+  val frames = Frames(script)
+  assertEq(run(app("focus", () -> ui, frames.ground, width = 320, height = 200)).isOk, true)
+  assertEq(typingAfter, true)
+  assertEq(a.read(), "ab")
+  assertEq(b.read(), "c")
+  assertEq(d.text(), "xy")
+
+@test("focus(id) moves the keyboard from a field to an editor")
+focusFieldToEditor()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val a = stringSignal("ab")
+  val d = document("xy")
+  val ui = column([textField(a, 1), codeEditor(d, 3, width = 300, rows = 3)])
+  val script = (n: int) ->
+    if n == 2 then focus(1)
+    if n == 4 then erase()
+    if n == 6 then focus(3)
+    if n == 8
+      erase()
+    if n == 10 then stop()
+  val frames = Frames(script)
+  assertEq(run(app("to editor", () -> ui, frames.ground, width = 320, height = 200)).isOk, true)
+  assertEq(a.read(), "a")
+  assertEq(d.text(), "x")
+
+@test("two requests in one frame leave the keyboard with the last")
+focusLastWins()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val a = stringSignal("ab")
+  val b = stringSignal("cd")
+  val ui = column([textField(a, 1), textField(b, 2)])
+  val script = (n: int) ->
+    if n == 2
+      focus(1)
+      focus(2)
+    if n == 4 then erase()
+    if n == 6 then stop()
+  val frames = Frames(script)
+  assertEq(run(app("last wins", () -> ui, frames.ground, width = 320, height = 200)).isOk, true)
+  assertEq(a.read(), "ab")
+  assertEq(b.read(), "c")
+
+@test("an id not on screen yet holds the focus, and the view takes it on the frame it appears")
+focusBeforeItAppears()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val a = stringSignal("ab")
+  val late = stringSignal("cd")
+  var shown = false
+  val ui = () -> if shown then column(
+    [textField(a, 1), textField(late, 7)]
+  ) else column([textField(a, 1)])
+  var typingWhileWaiting = false
+  val script = (n: int) ->
+    if n == 2 then focus(1)
+    if n == 4 then erase()
+    if n == 6 then focus(7)
+    if n == 8
+      typingWhileWaiting = typing()
+      erase()
+    if n == 10
+      shown = true
+      invalidate()
+    if n == 13 then erase()
+    if n == 15 then stop()
+  val frames = Frames(script)
+  assertEq(run(app("late", ui, frames.ground, width = 320, height = 200)).isOk, true)
+  assertEq(typingWhileWaiting, true)
+  assertEq(a.read(), "a")
+  assertEq(late.read(), "c")
+
+@test("focusNone() drops the keyboard, so keys reach no view")
+focusNothing()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val a = stringSignal("ab")
+  val ui = column([textField(a, 1)])
+  var typingBefore = false
+  var typingAfter = true
+  val script = (n: int) ->
+    if n == 2 then focus(1)
+    if n == 4
+      typingBefore = typing()
+      focusNone()
+    if n == 7
+      typingAfter = typing()
+      erase()
+    if n == 9 then stop()
+  val frames = Frames(script)
+  assertEq(run(app("none", () -> ui, frames.ground, width = 320, height = 200)).isOk, true)
+  assertEq(typingBefore, true)
+  assertEq(typingAfter, false)
+  assertEq(a.read(), "ab")
+
+@test("focus(id) called from onKey moves the keyboard, and the key it took does not reach a view")
+focusFromOnKey()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val a = stringSignal("ab")
+  val b = stringSignal("cd")
+  val ui = column([textField(a, 1), textField(b, 2)])
+  val script = (n: int) ->
+    if n == 2 then focus(1)
+    if n == 4 then key("F2")
+    if n == 7 then erase()
+    if n == 9 then stop()
+  val onKey = (p: Press) ->
+    if p.key == Key.F(2)
+      focus(2)
+      true
+    else
+      false
+  val frames = Frames(script)
+  assertEq(
+    run(app("on key", () -> ui, frames.ground, width = 320, height = 200, onKey = onKey)).isOk,
+    true,
+  )
+  assertEq(a.read(), "ab")
+  assertEq(b.read(), "c")
