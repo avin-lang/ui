@@ -30,7 +30,7 @@ main(args: Vector[string]) -> int
   val tick = inbox((n: int) -> ticks.set(n))
   spawn(() ->
     var n = 0
-    while shot == "" || n < 10
+    while shot == "" or n < 10
       sleep(millis(100))
       n += 1
       tick.ask(n)

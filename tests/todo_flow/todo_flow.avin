@@ -21,7 +21,7 @@ shown(v: View) -> string = snapshot(v, recorder(), Screen).dump()
 texts(v: View) -> string
   val lines = shown(v).split("\n")
   lines.filter(
-    l -> l.contains(" text \"") || l.contains(" checkbox \"") || l.contains(" button \"")
+    l -> l.contains(" text \"") or l.contains(" checkbox \"") or l.contains(" button \"")
   ).map(l -> l.split("\"")(1)).mkString(" | ")
 
 entry(item: Item, remove: (Item) -> unit) -> View = keyed(item.id) c ->
@@ -47,9 +47,9 @@ todoFlow()
         items.update(xs -> xs :+ Item(nextId.get(), label))
         nextId.update(n -> n + 1)
         draft.set("")
-    val left = c.derived(() -> items.get().count(x -> !x.done.get()))
+    val left = c.derived(() -> items.get().count(x -> not x.done.get()))
     val visible = items.get().filter(x -> filter.get() match
-      1 -> !x.done.get()
+      1 -> not x.done.get()
       2 -> x.done.get()
       _ -> true)
     column([textField(draft, 1, onEnter = add).named("draft"), button("Add", add).named("add"), radioGroup(["All", "Active", "Done"], filter).named("filter"), column(visible.map(x -> entry(x, gone -> items.update(xs -> xs.filter(y -> y.id != gone.id))))), text(s"$left left")]))
@@ -68,7 +68,7 @@ todoFlow()
     _ = tap(build(), "add", Screen)
   v = build()
   say(texts(v))
-  say(shown(v).contains("value=\"\"") || !shown(v).contains("value="))
+  say(shown(v).contains("value=\"\"") or not shown(v).contains("value="))
   // Done, then the filters: the group's options are @4, @5 and @6.
   _ = tap(v, "done-1", Screen)
   v = build()

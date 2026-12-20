@@ -17,7 +17,7 @@ class Item(val id: int, val label: string)
 val Filters = ["All", "Active", "Done"]
 
 shows(filter: int, item: Item) -> bool = filter match
-  1 -> !item.done.get()
+  1 -> not item.done.get()
   2 -> item.done.get()
   _ -> true
 
@@ -42,7 +42,7 @@ todo(start: Vector[string]) -> View = component c ->
       nextId.update(n -> n + 1)
       draft.set("")
   val remove = (gone: Item) -> items.update(xs -> xs.filter(x -> x.id != gone.id))
-  val left = c.derived(() -> items.get().count(x -> !x.done.get()))
+  val left = c.derived(() -> items.get().count(x -> not x.done.get()))
   val shown = items.get().filter(x -> shows(filter.get(), x))
   column(
     [

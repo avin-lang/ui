@@ -136,7 +136,7 @@ private keyPress(scancode: int, code: long, mods: int) -> Option[Press]
 // Whether the application has dealt with `e`, which syslui-sdl asks of every event before it looks at
 // it itself: a key that `onKey` takes, or a close that `onQuit` refuses.
 private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e.kind() match
-  SdlEventKind.Quit -> !onQuit()
+  SdlEventKind.Quit -> not onQuit()
   SdlEventKind.KeyDown ->
     keyPress(e.keyScancode(), e.keyCode(), e.keyMod()) match
       Some(p) -> onKey(p)
@@ -182,7 +182,7 @@ private runLoop(a: App) -> Result[unit, string]
 /// pinned thread still parked when `run` returns stays parked, and runs again whenever the main thread
 /// next runs the main scheduler.
 run(a: App) -> Result[unit, string]
-  if !isMainThread() then fail("a window runs on the main thread, and `run` was called on another")
+  if not isMainThread() then fail("a window runs on the main thread, and `run` was called on another")
   if isPinnedToMain() then fail(
     "a window runs in the main thread's own code, which runs the threads pinned to it, and `run` was called on a pinned thread"
   )

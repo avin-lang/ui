@@ -303,10 +303,10 @@ goes on to the field. The default answers `false` to every key.
 
 ```avin
 val onKey = (p: Press) ->
-  if p.cmd && p.key == Key.Typed("o")
+  if p.cmd and p.key == Key.Typed("o")
     openFile(opened)
     true
-  elif p.key == Key.Escape && !typing()
+  elif p.key == Key.Escape and not typing()
     closePanel()
     true
   else

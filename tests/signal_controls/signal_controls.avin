@@ -110,7 +110,7 @@ signalControls()
   for i in 0 ..< 200
     _ = tap(
       row([switch(flips).named("a"), checkbox(flips, s"flip $i").named("b")]),
-      if i % 2 == 0 then "a" else "b",
+      if i rem 2 == 0 then "a" else "b",
       Screen
     )
   say(flips.read())

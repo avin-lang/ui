@@ -31,7 +31,7 @@ private keyEvent(
     which: long,
     scancode: int,
     key: long,
-    mod: int,
+    modifiers: int,
     down: bool,
 ) -> SdlEvent
 
@@ -201,7 +201,7 @@ quitRefusedThenAllowed()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   val ed = codeEditor(document("x"), 1, width = 300, rows = 6)
   val askedAt = Buffer[int]()
-  val frames = Frames(n -> if n == 2 || n == 6 then quit())
+  val frames = Frames(n -> if n == 2 or n == 6 then quit())
   val onQuit = () ->
     askedAt.append(frames.frame + 1)
     askedAt.length == 2

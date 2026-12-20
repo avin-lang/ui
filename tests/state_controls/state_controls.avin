@@ -54,7 +54,7 @@ stateControls()
   say(0.0 < gain.get() < 1.0)
   val stepped = state(0)
   _ = tap(slider(stepped, 0, 100, 200, step = 30).named("stepped"), "stepped", Screen)
-  say(stepped.get() % 30 == 0 && stepped.get() > 0)
+  say(stepped.get() rem 30 == 0 and stepped.get() > 0)
   // Text fields and areas show their state's text, Unicode and empty included; what the field
   // writes is its signal, the state's own, so the state reads it at once.
   val draft = state("héllo ✓")
