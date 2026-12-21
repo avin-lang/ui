@@ -1,6 +1,6 @@
-package { name = "ui", version = "0.0.7", description = "User interfaces: syslui's views, widgets and signals, syslui-sdl's window and frame loop, and components and state written in Avin" }
+package { name = "ui", version = "0.0.8", description = "User interfaces: syslui's views, widgets and signals, syslui-sdl's window and frame loop, and components and state written in Avin", avin = "0.0.81" }
 
 sysl-dependencies {
-  syslui-sdl { git = "github.com/sysl-lang/syslui-sdl", version = "0.2.39" }
-  sdl3 { git = "github.com/sysl-lang/sdl3", version = "0.3.27" }
+  syslui-sdl { git = "github.com/sysl-lang/syslui-sdl", version = "0.2.41" }
+  sdl3 { git = "github.com/sysl-lang/sdl3", version = "0.3.31" }
 }
