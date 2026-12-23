@@ -17,12 +17,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  ui { git = "github.com/avin-lang/ui", version = "0.0.8" }
+  ui { git = "github.com/avin-lang/ui", version = "0.0.9" }
 }
 ```
 
-or with `avin add github.com/avin-lang/ui@0.0.8`. ui 0.0.8 needs avin 0.0.81 or later. It names
-`syslui-sdl` 0.2.41 in its own `sysl-dependencies`, which brings syslui 0.2.11 and SDL3, so a program
+or with `avin add github.com/avin-lang/ui@0.0.9`. ui 0.0.9 needs avin 0.0.82 or later. It names
+`syslui-sdl` 0.2.42 in its own `sysl-dependencies`, which brings syslui 0.2.12 and SDL3, so a program
 using it names no Sysl package itself, and is linked with SDL3.
 
 ```text
