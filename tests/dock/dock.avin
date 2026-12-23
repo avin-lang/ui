@@ -3,8 +3,8 @@ module tests.dock
 // syslui's dock from Avin: tools registered on three edges, the commands that move, show, hide and
 // maximize them, and the arrangement as a value that round-trips through its text form.
 import dev.avinlang.ui.{
-  Dock, DockArrangement, DockEdge, DockPlace, DockTextError, IntSignal, dock, edgeName, edgeNamed, intSignal, nextEdge,
-  writes
+  Dock, DockArrangement, DockEdge, DockPlace, DockTextError, IntSignal, dock, edgeName, edgeNamed,
+  intSignal, nextEdge, writes
 }
 
 class Fixture(val dock: Dock, val left: IntSignal, val right: IntSignal, val bottom: IntSignal)
@@ -200,7 +200,7 @@ arrangementText()
   assertEq(a.places(1), DockPlace("symbols", DockEdge.Right, false))
   assertEq(
     a.toText(),
-    "dock 1\nsizes 300 244 192\ntool tree right shown\ntool symbols right hidden\ntool files bottom shown\n"
+    "dock 1\nsizes 300 244 192\ntool tree right shown\ntool symbols right hidden\ntool files bottom shown\n",
   )
 
 @test("an arrangement round-trips through its text, and a maximize is not kept")
@@ -242,14 +242,22 @@ applyPartial()
 
 @test("an arrangement built in Avin is written the same as one read from text")
 arrangementFromAvin()
-  val a = DockArrangement(1, 2, 3, [DockPlace("a", DockEdge.Bottom, false), DockPlace("b", DockEdge.Left, true)])
+  val a = DockArrangement(
+    1,
+    2,
+    3,
+    [DockPlace("a", DockEdge.Bottom, false), DockPlace("b", DockEdge.Left, true)],
+  )
   assertEq(a.toText(), "dock 1\nsizes 1 2 3\ntool a bottom hidden\ntool b left shown\n")
   assertEq(parsed(a.toText()), a)
   assertEq(DockArrangement(0, 0, 0, []).toText(), "dock 1\nsizes 0 0 0\n")
 
 @test("the text may carry carriage returns, wide spaces and trailing blank lines")
 lenientText()
-  assertEq(parsed("dock 1\r\nsizes  1   2 3\r\ntool a bottom hidden\r\n\n\n").toText(), "dock 1\nsizes 1 2 3\ntool a bottom hidden\n")
+  assertEq(
+    parsed("dock 1\r\nsizes  1   2 3\r\ntool a bottom hidden\r\n\n\n").toText(),
+    "dock 1\nsizes 1 2 3\ntool a bottom hidden\n",
+  )
   assertEq(parsed("dock 1\nsizes 0 100000 5").right, 100000)
 
 @test("an id of multibyte characters round-trips")

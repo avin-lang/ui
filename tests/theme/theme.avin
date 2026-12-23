@@ -42,17 +42,11 @@ darkIsTheDefault()
 themes()
   val d = Theme.dark()
   val l = Theme.light()
-  say(
-    s"dark ink ${d.ink} ground ${d.ground} panel ${d.panel} selection ${d.selection} radius ${d.radius}"
-  )
-  say(
-    s"light ink ${l.ink} ground ${l.ground} panel ${l.panel} selection ${l.selection} radius ${l.radius}"
-  )
+  say(s"dark ink ${d.ink} ground ${d.ground} panel ${d.panel} selection ${d.selection} radius ${d.radius}")
+  say(s"light ink ${l.ink} ground ${l.ground} panel ${l.panel} selection ${l.selection} radius ${l.radius}")
   say(s"dark table ${d.table.head} ${d.table.headInk} ${d.table.striped} ${d.table.pad}")
   say(s"text ${d.text.display} ${d.text.title} ${d.text.body} ${d.text.caption}")
-  say(
-    s"roles ${d.color(Primary) == d.primary} ${d.color(Error) == d.error} ${l.color(Error) == l.error}"
-  )
+  say(s"roles ${d.color(Primary) == d.primary} ${d.color(Error) == d.error} ${l.color(Error) == l.error}")
   say(s"equal ${Theme.dark() == d} ${d == l}")
   assertSaid("theme_values")
 
@@ -124,14 +118,14 @@ hover()
   say(heard.toVector.last)
   // The pointer comes over the row; the hover eases in over the frames drawn while it rests there.
   c.point(4, 4)
-  for _ in 0 ..< 30 do render(v, c, At)
+  for _ in 0..<30 do render(v, c, At)
   say(heard.toVector.last)
   c.point(4, 4, true)
-  for _ in 0 ..< 30 do render(v, c, At)
+  for _ in 0..<30 do render(v, c, At)
   say(heard.toVector.last)
   c.release(4, 4)
   c.point(100, 200)
-  for _ in 0 ..< 30 do render(v, c, At)
+  for _ in 0..<30 do render(v, c, At)
   say(heard.toVector.last)
   assertSaid("theme_hover")
 

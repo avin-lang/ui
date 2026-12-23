@@ -5,7 +5,8 @@
 // update asks the frame loop for a new build, which shows the new count. With an argument, the
 // program writes its first frame to that PNG file and stops.
 import dev.avinlang.ui.{
-  Title, View, app, button, column, component, invalidate, root, row, run, saveFrame, spacer, stop, text
+  Title, View, app, button, column, component, invalidate, root, row, run, saveFrame, spacer, stop,
+  text
 }
 
 counter(step: int) -> View = component c ->
@@ -14,10 +15,14 @@ counter(step: int) -> View = component c ->
     [
       spacer(),
       row([spacer(), text(s"${count.get()}").textStyle(Title), spacer()]),
-      row([spacer(), button(s"Add $step", () -> count.update(n -> n + step)).named("add"), spacer()]),
-      spacer()
+      row([
+        spacer(),
+        button(s"Add $step", () -> count.update(n -> n + step)).named("add"),
+        spacer(),
+      ]),
+      spacer(),
     ],
-    16
+    16,
   ).padding(24)
 
 main(args: Vector[string]) -> int

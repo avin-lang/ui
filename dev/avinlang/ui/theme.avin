@@ -4,11 +4,11 @@ module dev.avinlang.ui
 // the two it ships, dark and light; the system's own light or dark setting as syslui-sdl hears it;
 // and a view drawn from the pointer's hover and press over it.
 
-/// How big each of the theme's named text sizes is, as a multiple of the base text size.
+// How big each of the theme's named text sizes is, as a multiple of the base text size.
 @sysl("sh.sysl.ui.TextSizes")
 data TextSizes(display: real, title: real, body: real, caption: real)
 
-/// How a table looks: its heading, its rows' ground and stripes, the hovered row, and its rules.
+// How a table looks: its heading, its rows' ground and stripes, the hovered row, and its rules.
 @sysl("sh.sysl.ui.TableStyle")
 data TableStyle(
     head: int,
@@ -23,12 +23,12 @@ data TableStyle(
     pad: int,
 )
 
-/// A whole appearance: one colour a `Role`, the label on a filled control, ordinary text (`ink`), the
-/// off part of a control (`inert`), a control's own hole (`ground`), a surface (`panel`), dividers
-/// (`edge`), an alternate row (`alt`), what selected text sits on (`selection`), the corner radius and
-/// the inset, how far hover, press and an edge move a colour, how a `Soft` ground and its label are
-/// mixed, a table's look, the grid's columns and gutter, and the text sizes. Every colour is a
-/// `0xRRGGBB`.
+// A whole appearance: one colour a `Role`, the label on a filled control, ordinary text (`ink`), the
+// off part of a control (`inert`), a control's own hole (`ground`), a surface (`panel`), dividers
+// (`edge`), an alternate row (`alt`), what selected text sits on (`selection`), the corner radius and
+// the inset, how far hover, press and an edge move a colour, how a `Soft` ground and its label are
+// mixed, a table's look, the grid's columns and gutter, and the text sizes. Every colour is a
+// `0xRRGGBB`.
 @sysl("sh.sysl.ui.Theme")
 data Theme(
     primary: int,
@@ -59,7 +59,7 @@ data Theme(
 )
 
 impl Theme
-  /// The colour of `role` in this theme.
+  // The colour of `role` in this theme.
   color(role: Role) -> int
 
 @sysl("sh.sysl.ui.dark")
@@ -69,40 +69,40 @@ private darkTheme() -> Theme
 private lightTheme() -> Theme
 
 object Theme
-  /// The dark theme, which is what a tree is drawn in when nothing restyles it.
+  // The dark theme, which is what a tree is drawn in when nothing restyles it.
   dark() -> Theme = darkTheme()
 
-  /// The same interface on paper: a light theme.
+  // The same interface on paper: a light theme.
   light() -> Theme = lightTheme()
 
-  /// The theme the system's appearance asks for: `dark()` while the machine is set to a dark
-  /// interface, and `light()` otherwise.
+  // The theme the system's appearance asks for: `dark()` while the machine is set to a dark
+  // interface, and `light()` otherwise.
   system() -> Theme = if appearance() == Appearance.Dark then darkTheme() else lightTheme()
 
-/// Whether the machine is set to a light or a dark interface.
+// Whether the machine is set to a light or a dark interface.
 @sysl("sh.sysl.ui_sdl.Appearance")
 data Appearance
   Light
   Dark
 
-/// The system's appearance, as the running window last heard it. A window that is running hears a
-/// change of the setting and builds its tree again, so a tree that reads this follows the setting.
-/// A platform with no such setting reads as `Light`, and so does every call before `run` starts.
+// The system's appearance, as the running window last heard it. A window that is running hears a
+// change of the setting and builds its tree again, so a tree that reads this follows the setting.
+// A platform with no such setting reads as `Light`, and so does every call before `run` starts.
 @sysl("sh.sysl.ui_sdl.appearance")
 appearance() -> Appearance
 
-/// Where the pointer is over a view drawn by `reactive`: `hover` from zero at rest to one fully
-/// hovered, and `press` from zero to one while it is held down inside, each easing between the two.
+// Where the pointer is over a view drawn by `reactive`: `hover` from zero at rest to one fully
+// hovered, and `press` from zero to one while it is held down inside, each easing between the two.
 @sysl("sh.sysl.ui.Interaction")
 data Interaction(hover: real, press: real)
 
 impl Interaction
-  /// Whether the pointer is over the view: `hover` past one half.
+  // Whether the pointer is over the view: `hover` past one half.
   hovered() -> bool
-  /// Whether the pointer is held down inside the view: `press` past one half.
+  // Whether the pointer is held down inside the view: `press` past one half.
   pressed() -> bool
 
-/// A view that `body` builds afresh each time it is drawn, from where the pointer is over the
-/// rectangle it was given and from the theme in force there: a row lit while the pointer is over it.
+// A view that `body` builds afresh each time it is drawn, from where the pointer is over the
+// rectangle it was given and from the theme in force there: a row lit while the pointer is over it.
 @sysl("sh.sysl.ui.reactive")
 reactive(body: (Interaction, Theme) -> View) -> View

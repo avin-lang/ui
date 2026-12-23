@@ -6,24 +6,33 @@ module tests.traps
 import avin.threads.spawnOnMain
 
 import dev.avinlang.ui.{
-  View, Rect, app, button, column, component, handlePosted, inbox, keyed, recorder, render, rgb, root, run, state, tap,
-  text
+  View, Rect, app, button, column, component, handlePosted, inbox, keyed, recorder, render, rgb,
+  root, run, state, tap, text
 }
 
-@test("a channel of rgb outside 0 to 255 stops the program", should_trap: "value out of range for byte")
+@test(
+    "a channel of rgb outside 0 to 255 stops the program",
+    should_trap: "value out of range for byte",
+)
 rgbChannelOutOfRange()
   assertEq(rgb(255, 0, 255), 0xFF00FF)
   val g = 256
   _ = rgb(0, g, 0)
 
-@test("a negative colour stops the program where the modifier was called", should_trap: "value out of range for u32")
+@test(
+    "a negative colour stops the program where the modifier was called",
+    should_trap: "value out of range for u32",
+)
 negativeColour()
   val c = recorder()
   render(text("a").foreground(0x000001), c, Rect(0, 0, 10, 10))
   val shade = 1 - 2
   render(text("a").background(shade), c, Rect(0, 0, 10, 10))
 
-@test("a view closed and then given to a container stops the program", should_trap: "`View` is closed")
+@test(
+    "a view closed and then given to a container stops the program",
+    should_trap: "`View` is closed",
+)
 closedView()
   val kept = text("kept")
   val gone = text("gone")
@@ -33,20 +42,22 @@ closedView()
 
 @test(
     "two components under one parent with one key stop the program",
-    should_trap: "two components built under one parent have the key 'k'"
+    should_trap: "two components built under one parent have the key 'k'",
 )
 componentKeyTwice()
-  val fine = root(
-    () -> column([component(c -> keyed("k", d -> text("1"))), component(c -> keyed("k", d -> text("2")))])
-  )
+  val fine = root(() -> column([
+    component(c -> keyed("k", d -> text("1"))),
+    component(c -> keyed("k", d -> text("2"))),
+  ]))
   _ = fine()
   _ = fine()
-  val build = root(() -> column([keyed("k", c -> text("1")), keyed(7, c -> text("7")), keyed("k", c -> text("2"))]))
+  val build = root(() ->
+    column([keyed("k", c -> text("1")), keyed(7, c -> text("7")), keyed("k", c -> text("2"))]))
   _ = build()
 
 @test(
     "a component asking for its values in another order stops the program",
-    should_trap: "in a different order from its last build"
+    should_trap: "in a different order from its last build",
 )
 componentOrder()
   val flip = state(false)
@@ -64,7 +75,7 @@ componentOrder()
 
 @test(
     "a component built outside a root's build stops the program",
-    should_trap: "a component was built outside the build of a root"
+    should_trap: "a component was built outside the build of a root",
 )
 componentOutsideRoot()
   val build = root(() -> component(c -> text("inside")))
@@ -73,7 +84,10 @@ componentOutsideRoot()
 
 private var again: () -> View = () -> text("")
 
-@test("a root built inside its own build stops the program", should_trap: "a root was built again inside its own build")
+@test(
+    "a root built inside its own build stops the program",
+    should_trap: "a root was built again inside its own build",
+)
 rootWithinItself()
   val other = root(() -> component(c -> text(s"${c.state(3).get()}")))
   val outer = root(() -> component(c -> column([text("outer"), other()])))
@@ -83,7 +97,7 @@ rootWithinItself()
 
 @test(
     "a scope asked for a value after its component's build stops the program",
-    should_trap: "outside the component's build"
+    should_trap: "outside the component's build",
 )
 scopeAfterBuild()
   val build = root(() -> component c ->
@@ -91,7 +105,10 @@ scopeAfterBuild()
   val v = build()
   _ = tap(v, "ask", Rect(0, 0, 200, 100))
 
-@test("an inbox asked from the main thread stops the program", should_trap: "an inbox was asked from the main thread")
+@test(
+    "an inbox asked from the main thread stops the program",
+    should_trap: "an inbox was asked from the main thread",
+)
 askFromMain()
   val doubled = inbox((n: int) -> n * 2)
   val f = doubled.send(21)
@@ -101,7 +118,7 @@ askFromMain()
 
 @test(
     "run called on a thread pinned to the main thread stops the program",
-    should_trap: "`run` was called on a pinned thread"
+    should_trap: "`run` was called on a pinned thread",
 )
 runOnPinned()
   spawnOnMain(() ->

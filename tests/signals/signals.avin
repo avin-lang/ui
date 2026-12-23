@@ -47,14 +47,14 @@ signals()
   a.set(5)
   say(s"${a.read()} ${c.read()}")
   // Signals kept in Avin's collections and set in a closure.
-  val all = (0 ..< 10).map(i -> intSignal(i)).toVector
+  val all = (0..<10).map(i -> intSignal(i)).toVector
   val bump = (k: int) -> all(k).set(all(k).read() * 10)
-  for k in 0 ..< 10
+  for k in 0..<10
     bump(k)
   say(all.map(x -> x.read()))
   // Made and dropped while the collector runs, each read back.
   var sum: long = 0
-  for i in 0 ..< 3000
+  for i in 0..<3000
     val t = stringSignal(s"$i")
     Array.fill(32, i)
     sum += long(t.read().toInt)

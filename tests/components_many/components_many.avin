@@ -4,7 +4,10 @@ module tests.components_many
 // the closures its buttons hold, a reordered list keeps every keyed component's state, and the
 // components a build leaves out are gone, so the ones built again later start afresh.
 import tests.{assertSaid, say}
-import dev.avinlang.ui.{Rect, View, button, column, component, keyed, recorder, root, row, snapshot, state, tap, text}
+
+import dev.avinlang.ui.{
+  Rect, View, button, column, component, keyed, recorder, root, row, snapshot, state, tap, text
+}
 
 val Screen = Rect(0, 0, 400, 20000)
 
@@ -28,11 +31,11 @@ total(v: View) -> long
 
 @test("many components built again and again keep their own state while the collector runs")
 componentsMany()
-  val ids = state((0 ..< 150).toVector)
+  val ids = state((0..<150).toVector)
   val build = root(() -> column(ids.get().map(i -> item(i))))
   var v = build()
   say(total(v))
-  for round in 0 ..< 10
+  for round in 0..<10
     Array.fill(256, round)
     _ = tap(v, s"b${round * 7}", Screen)
     ids.update(xs -> xs.reverse)
@@ -42,13 +45,13 @@ componentsMany()
   ids.update(xs -> xs.filter(i -> i rem 2 == 0))
   v = build()
   say(total(v))
-  ids.set((0 ..< 150).toVector)
+  ids.set((0..<150).toVector)
   v = build()
   say(total(v))
   // Many builds of a root that makes and drops whole subtrees.
   var shown: long = 0
-  for round in 0 ..< 20
-    val few = (round * 5 ..< round * 5 + 50).toVector
+  for round in 0..<20
+    val few = (round * 5..<round * 5 + 50).toVector
     ids.set(few)
     Array.fill(128, round)
     shown += total(build())

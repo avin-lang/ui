@@ -3,18 +3,18 @@ module dev.avinlang.ui
 // syslui's code editor: a `Document` held as rows, with a selection, undo and redo, and the editor
 // view that draws it in a grid of cells with line numbers, highlighted a row at a time.
 
-/// Where something is in a document: a row, and a column. The column is a byte offset into the
-/// row's UTF-8, always on a character boundary: the unit Avin's strings are indexed and sliced by,
-/// so a column slices its row directly, with no conversion. `displayColumn` gives the cell it is
-/// shown in.
+// Where something is in a document: a row, and a column. The column is a byte offset into the
+// row's UTF-8, always on a character boundary: the unit Avin's strings are indexed and sliced by,
+// so a column slices its row directly, with no conversion. `displayColumn` gives the cell it is
+// shown in.
 @sysl("sh.sysl.ui.Pos")
 data Pos(row: int, col: int)
 
 impl Pos
-  /// Whether this comes before `o` in the text.
+  // Whether this comes before `o` in the text.
   before(o: Pos) -> bool
 
-/// A text held as rows, for a code editor.
+// A text held as rows, for a code editor.
 @sysl("sh.sysl.ui.Document")
 class Document
   lineCount() -> int
@@ -116,5 +116,5 @@ codeEditor(
     width: int = 640,
     rows: int = 24,
     highlighter: LineHighlighter = plainHighlighter(),
-    onClipboard: (Outcome) -> unit = o -> ()
+    onClipboard: (Outcome) -> unit = o -> (),
 ) -> Editor

@@ -7,8 +7,8 @@ module tests.todo_flow
 import tests.{assertSaid, say}
 
 import dev.avinlang.ui.{
-  Rect, State, View, button, checkbox, column, component, keyed, radioGroup, recorder, root, row, snapshot, state, tap,
-  text, textField
+  Rect, State, View, button, checkbox, column, component, keyed, radioGroup, recorder, root, row,
+  snapshot, state, tap, text, textField
 }
 
 val Screen = Rect(0, 0, 400, 800)
@@ -20,9 +20,10 @@ shown(v: View) -> string = snapshot(v, recorder(), Screen).dump()
 
 texts(v: View) -> string
   val lines = shown(v).split("\n")
-  lines.filter(
-    l -> l.contains(" text \"") or l.contains(" checkbox \"") or l.contains(" button \"")
-  ).map(l -> l.split("\"")(1)).mkString(" | ")
+  lines.filter(l ->
+    l.contains(" text \"")
+      or l.contains(" checkbox \"")
+      or l.contains(" button \"")).map(l -> l.split("\"")(1)).mkString(" | ")
 
 entry(item: Item, remove: (Item) -> unit) -> View = keyed(item.id) c ->
   val confirming = c.state(false)

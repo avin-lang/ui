@@ -7,20 +7,20 @@ module dev.avinlang.ui
 // there is one, so the panel is a sheet on it and the loop goes on drawing; with none, macOS runs the
 // panel modally and the call returns only once the user is done.
 
-/// What the user did with a file dialog.
+// What the user did with a file dialog.
 @sysl("sh.sysl.sdl3.DialogResult")
 data DialogResult
-  /// One or more chosen paths, never none. A saved file's path need not exist yet, and any path may
-  /// have been moved or replaced since the panel closed.
+  // One or more chosen paths, never none. A saved file's path need not exist yet, and any path may
+  // have been moved or replaced since the panel closed.
   Chosen(paths: Vector[string])
-  /// The user dismissed the panel without choosing.
+  // The user dismissed the panel without choosing.
   Cancelled
-  /// The dialog could not be shown, or failed while up, in SDL's words.
+  // The dialog could not be shown, or failed while up, in SDL's words.
   Failed(message: string)
 
-/// One entry in a dialog's filter list: `name` is what the user reads, "Images", and `pattern` the
-/// extensions it allows, separated by semicolons with no dots, "png;jpg", or `"*"` for everything.
-/// Filters are advisory: a platform may ignore them, or let the user step round them.
+// One entry in a dialog's filter list: `name` is what the user reads, "Images", and `pattern` the
+// extensions it allows, separated by semicolons with no dots, "png;jpg", or `"*"` for everything.
+// Filters are advisory: a platform may ignore them, or let the user step round them.
 @sysl("sh.sysl.sdl3.FileFilter")
 data FileFilter(name: string, pattern: string)
 
@@ -60,10 +60,10 @@ private askOpenFolder(
 @sysl("sh.sysl.sdl3.deliver_dialogs")
 private deliverDialogs() -> int
 
-/// Ask the user to pick an existing file, or several with `many`, and return at once. `answer` runs
-/// once, at the start of a later frame, with what was chosen, that the user cancelled, or what went
-/// wrong. `location` is a folder when it ends in a separator, and otherwise a folder and a name to
-/// start from.
+// Ask the user to pick an existing file, or several with `many`, and return at once. `answer` runs
+// once, at the start of a later frame, with what was chosen, that the user cancelled, or what went
+// wrong. `location` is a folder when it ends in a separator, and otherwise a folder and a name to
+// start from.
 openFile(
     answer: DialogResult -> unit,
     filters: Vector[FileFilter] = [],
@@ -72,16 +72,16 @@ openFile(
 ) =
   askOpenFile(answer, runningWindow(), filters, location, many)
 
-/// Ask the user to pick a folder, or several with `many`, and return at once; `answer` runs as for
-/// `openFile`.
+// Ask the user to pick a folder, or several with `many`, and return at once; `answer` runs as for
+// `openFile`.
 openFolder(answer: DialogResult -> unit, location: string = "", many: bool = false) =
   askOpenFolder(answer, runningWindow(), location, many)
 
-/// Ask the user to name a file to write, and return at once; `answer` runs as for `openFile`. The
-/// path need not exist, and the panel asks before choosing one that does.
+// Ask the user to name a file to write, and return at once; `answer` runs as for `openFile`. The
+// path need not exist, and the panel asks before choosing one that does.
 saveFile(answer: DialogResult -> unit, filters: Vector[FileFilter] = [], location: string = "") =
   askSaveFile(answer, runningWindow(), filters, location)
 
-/// How many dialogs have been asked for whose `answer` has not yet run.
+// How many dialogs have been asked for whose `answer` has not yet run.
 @sysl("sh.sysl.sdl3.dialogs_waiting")
 dialogsWaiting() -> int

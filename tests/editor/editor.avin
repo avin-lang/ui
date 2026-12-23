@@ -3,12 +3,13 @@ module tests.editor
 // syslui's code editor from Avin: what each shortcut a key asks for comes back as, the editor taken
 // as a `View` with its modifiers, and the plain highlighter.
 import dev.avinlang.ui.{
-  Copy, Cut, Editor, Handled, Ignored, Key, Outcome, Paste, Pos, Press, Rect, Span, View, codeEditor, column, document,
-  plainHighlighter, recorder, render, row, snapshot, text
+  Copy, Cut, Editor, Handled, Ignored, Key, Outcome, Paste, Pos, Press, Rect, Span, View,
+  codeEditor, column, document, plainHighlighter, recorder, render, row, snapshot, text
 }
 
 // A letter typed with ⌘, as a key arrives: lower case, with `shift` as given.
-cmd(letter: string, shift: bool = false) -> Press = Press(Key.Typed(letter), shift, false, false, true)
+cmd(letter: string, shift: bool = false) -> Press =
+  Press(Key.Typed(letter), shift, false, false, true)
 
 // A key pressed with no modifier.
 plain(k: Key) -> Press = Press(k, false, false, false, false)
@@ -186,7 +187,7 @@ editorFrame()
 
 @test("an editor scrolled by rows shows from the row it was scrolled to")
 scrolled()
-  val rows = (0 ..< 50).map(i -> s"line $i").mkString("\n")
+  val rows = (0..<50).map(i -> s"line $i").mkString("\n")
   val e = codeEditor(document(rows), 1, 400, 4)
   render(e, recorder(), Rect(0, 0, 400, 64))
   e.scrollBy(10, 0)

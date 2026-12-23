@@ -6,7 +6,7 @@ module dev.avinlang.ui
 
 import avin.threads.{isMainThread, isPinnedToMain}
 
-/// A window and what it shows, ready to `run`.
+// A window and what it shows, ready to `run`.
 @sysl("sh.sysl.ui_sdl.App")
 class App
 
@@ -24,30 +24,30 @@ private appOf(
     onFrame: real -> unit,
 ) -> App
 
-/// An application titled `title`, whose interface is whatever `tree` builds, on a window cleared to
-/// the colour `ground` answers, `0xRRGGBB`, and asking for `width` by `height` points. `tree` is
-/// called again on every frame after a signal has been written or `invalidate()` called.
-///
-/// `ground` is asked once a frame, and is the program's own: a fixed colour stays as it is while the
-/// text on it follows the theme, so a dark one is unreadable under a light theme. Leave `ground` out
-/// for one that follows the theme, or fix `theme` along with it.
-///
-/// `onKey` hears every key that reaches the window as a `Press`, **before the focused view does**:
-/// answering `true` keeps the key from the view, `false` passes it on. Keys that are text arrive as
-/// text and never here; a letter, digit or punctuation key held with the shortcut key (Command on a
-/// Mac, Control elsewhere) arrives as `Key.Typed` with its modifiers, and the named keys (Escape, Tab,
-/// the arrows, the function row and the rest of `Key`) arrive with or without one. An application
-/// whose shortcuts are plain keys asks `typing()` first, and answers `false` while a field has the
-/// keyboard. `onQuit` runs when the window is asked to close: `true` lets it close, `false` keeps it
-/// open, and the application may ask the user and call `stop()` later.
-///
-/// `font` is a font file to draw every text in, or `""` for one the machine has, and `size` the text
-/// size in points.
-///
-/// `theme` answers the theme the whole tree is drawn in, and is asked each time the tree is built.
-/// The default follows the system's light or dark setting, live; `() -> Theme.dark()` keeps the
-/// interface dark whatever the machine is set to, and a function reading the application's own state
-/// changes the theme at run time, on the next frame built after that state is written.
+// An application titled `title`, whose interface is whatever `tree` builds, on a window cleared to
+// the colour `ground` answers, `0xRRGGBB`, and asking for `width` by `height` points. `tree` is
+// called again on every frame after a signal has been written or `invalidate()` called.
+//
+// `ground` is asked once a frame, and is the program's own: a fixed colour stays as it is while the
+// text on it follows the theme, so a dark one is unreadable under a light theme. Leave `ground` out
+// for one that follows the theme, or fix `theme` along with it.
+//
+// `onKey` hears every key that reaches the window as a `Press`, **before the focused view does**:
+// answering `true` keeps the key from the view, `false` passes it on. Keys that are text arrive as
+// text and never here; a letter, digit or punctuation key held with the shortcut key (Command on a
+// Mac, Control elsewhere) arrives as `Key.Typed` with its modifiers, and the named keys (Escape, Tab,
+// the arrows, the function row and the rest of `Key`) arrive with or without one. An application
+// whose shortcuts are plain keys asks `typing()` first, and answers `false` while a field has the
+// keyboard. `onQuit` runs when the window is asked to close: `true` lets it close, `false` keeps it
+// open, and the application may ask the user and call `stop()` later.
+//
+// `font` is a font file to draw every text in, or `""` for one the machine has, and `size` the text
+// size in points.
+//
+// `theme` answers the theme the whole tree is drawn in, and is asked each time the tree is built.
+// The default follows the system's light or dark setting, live; `() -> Theme.dark()` keeps the
+// interface dark whatever the machine is set to, and a function reading the application's own state
+// changes the theme at run time, on the next frame built after that state is written.
 app(
     title: string,
     tree: () -> View,
@@ -72,9 +72,9 @@ app(
     frameStarted,
   )
 
-/// The same application on a window cleared to its theme's own surface, `panel`: the ground is the one
-/// of the theme the tree on it was built in, so text drawn in the theme's `ink` is read on it whether
-/// the theme is light or dark, and stays so when the theme changes while the window is open.
+// The same application on a window cleared to its theme's own surface, `panel`: the ground is the one
+// of the theme the tree on it was built in, so text drawn in the theme's `ink` is read on it whether
+// the theme is light or dark, and stays so when the theme changes while the window is open.
 app(
     title: string,
     tree: () -> View,
@@ -170,25 +170,25 @@ private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e
       None -> false
   _ -> false
 
-/// Whether a view has the keyboard: `true` while a text field or an editor is focused, so a plain key
-/// reaching `onKey` is about to be typed into it. It is the focus the last frame was drawn with, and
-/// `false` before `run` starts and after it returns.
+// Whether a view has the keyboard: `true` while a text field or an editor is focused, so a plain key
+// reaching `onKey` is about to be typed into it. It is the focus the last frame was drawn with, and
+// `false` before `run` starts and after it returns.
 @sysl("sh.sysl.ui_sdl.typing")
 typing() -> bool
 
-/// Gives the keyboard to the view whose `id` is `id`, a text field or an editor made with that nonzero
-/// `id`. The request is applied once a frame, after that frame's events and before it is drawn, and
-/// the view that had the keyboard is told it lost it. Two requests in one frame leave the last, a tap
-/// in the same frame beats the request, and a call from `onKey` takes effect in the frame that heard the
-/// key, while one from the window's colour or another callback made while drawing takes effect a
-/// frame later. An `id` no view has yet holds the focus all the same: the old
-/// view loses the keyboard, `typing()` reads `true`, and the view with that `id` takes the keyboard on
-/// the first frame it is drawn.
+// Gives the keyboard to the view whose `id` is `id`, a text field or an editor made with that nonzero
+// `id`. The request is applied once a frame, after that frame's events and before it is drawn, and
+// the view that had the keyboard is told it lost it. Two requests in one frame leave the last, a tap
+// in the same frame beats the request, and a call from `onKey` takes effect in the frame that heard the
+// key, while one from the window's colour or another callback made while drawing takes effect a
+// frame later. An `id` no view has yet holds the focus all the same: the old
+// view loses the keyboard, `typing()` reads `true`, and the view with that `id` takes the keyboard on
+// the first frame it is drawn.
 @sysl("sh.sysl.ui_sdl.focus")
 focus(id: int) -> unit
 
-/// Takes the keyboard from whichever view has it, with the same timing as `focus`, so that `typing()`
-/// reads `false` afterwards. The window's own focus is not touched.
+// Takes the keyboard from whichever view has it, with the same timing as `focus`, so that `typing()`
+// reads `false` afterwards. The window's own focus is not touched.
 @sysl("sh.sysl.ui_sdl.focus_none")
 focusNone() -> unit
 
@@ -202,30 +202,30 @@ private frameStarted(dt: real)
 @sysl("sh.sysl.ui_sdl.run", blocking)
 private runLoop(a: App) -> Result[unit, string]
 
-/// Open the window and run its frame loop until the window is closed or `stop()` is called, then run
-/// the work still waiting for the main thread and the file dialogs' answers that have landed. Answers SDL's own sentence where the window or its
-/// renderer could not be made. The window runs on the main thread's own code, whose frames run the
-/// threads pinned to it; called on another thread, or on a pinned one, `run` stops the program. A
-/// pinned thread still parked when `run` returns stays parked, and runs again whenever the main thread
-/// next runs the main scheduler.
+// Open the window and run its frame loop until the window is closed or `stop()` is called, then run
+// the work still waiting for the main thread and the file dialogs' answers that have landed. Answers SDL's own sentence where the window or its
+// renderer could not be made. The window runs on the main thread's own code, whose frames run the
+// threads pinned to it; called on another thread, or on a pinned one, `run` stops the program. A
+// pinned thread still parked when `run` returns stays parked, and runs again whenever the main thread
+// next runs the main scheduler.
 run(a: App) -> Result[unit, string]
-  if not isMainThread() then fail("a window runs on the main thread, and `run` was called on another")
-  if isPinnedToMain() then fail(
-    "a window runs in the main thread's own code, which runs the threads pinned to it, and `run` was called on a pinned thread"
-  )
+  if not isMainThread()
+    fail("a window runs on the main thread, and `run` was called on another")
+  if isPinnedToMain()
+    fail("a window runs in the main thread's own code, which runs the threads pinned to it, and `run` was called on a pinned thread")
   val ran = runLoop(a)
   handlePosted()
   _ = deliverDialogs()
   ran
 
-/// End the frame loop after the frame it is in.
+// End the frame loop after the frame it is in.
 @sysl("sh.sysl.ui_sdl.stop")
 stop()
 
-/// Retitle the running window; `false` when none is running or SDL refused.
+// Retitle the running window; `false` when none is running or SDL refused.
 @sysl("sh.sysl.ui_sdl.set_title")
 setTitle(title: string) -> bool
 
-/// Write the next finished frame to the PNG file `file`.
+// Write the next finished frame to the PNG file `file`.
 @sysl("sh.sysl.ui_sdl.save_frame")
 saveFrame(file: string)

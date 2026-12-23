@@ -6,8 +6,8 @@ module tests.state_controls
 import tests.{assertSaid, say}
 
 import dev.avinlang.ui.{
-  Rect, State, View, checkbox, column, component, radio, radioGroup, recorder, root, scroll, slider, snapshot, state,
-  switch, tabs, tap, text, textArea, textField, writes
+  Rect, State, View, checkbox, column, component, radio, radioGroup, recorder, root, scroll, slider,
+  snapshot, state, switch, tabs, tap, text, textArea, textField, writes
 }
 
 val Screen = Rect(0, 0, 400, 300)
@@ -62,11 +62,18 @@ stateControls()
   State.signal(draft).set("typed")
   say(draft.get())
   draft.set("")
-  say(shown(column([textField(draft, 1, hint = "empty"), textArea(state("two\nlines"), 2, rows = 2)])))
+  say(shown(column([
+    textField(draft, 1, hint = "empty"),
+    textArea(state("two\nlines"), 2, rows = 2),
+  ])))
   // A scroll over an int state.
   val offset = state(0)
   offset.set(16)
-  say(shown(scroll(column((0 ..< 10).map(i -> text(s"line $i")).toVector), offset, 48)).contains("line 1"))
+  say(shown(scroll(
+    column((0..<10).map(i -> text(s"line $i")).toVector),
+    offset,
+    48,
+  )).contains("line 1"))
   // Inside a component, the state the component keeps is the control's: a tap is seen on the
   // next build, and kept for the builds after.
   val build = root(() -> component c ->

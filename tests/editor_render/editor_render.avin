@@ -5,7 +5,8 @@ module tests.editor_render
 import tests.{assertSaid, say, sayLines}
 
 import dev.avinlang.ui.{
-  DockEdge, Pos, Rect, View, codeEditor, column, dock, docked, document, intSignal, recorder, render, row, snapshot, text
+  DockEdge, Pos, Rect, View, codeEditor, column, dock, docked, document, intSignal, recorder,
+  render, row, snapshot, text
 }
 
 show(title: string, v: View, at: Rect)
@@ -21,11 +22,23 @@ editorRender()
   d.selectRange(Pos(1, 2), Pos(1, 4))
   show("editor", codeEditor(d, 1, 200, 3), Rect(0, 0, 200, 48))
   show("empty editor", codeEditor(document(""), 2, 120, 1), Rect(0, 0, 120, 16))
-  show("framed editor", codeEditor(document("a"), 3).frame(80, 16).named("code"), Rect(0, 0, 200, 100))
+  show(
+    "framed editor",
+    codeEditor(document("a"), 3).frame(80, 16).named("code"),
+    Rect(0, 0, 200, 100),
+  )
   val framed = codeEditor(document("a\nb"), 4).frame(80, 16)
   say(s"weights ${codeEditor(document(""), 5).weight()} ${framed.weight()}")
-  show("framed editor in a column", column([framed.named("code"), text("below")]), Rect(0, 0, 200, 100))
-  show("editor in a row", row([codeEditor(document("x"), 6, 120, 2).padding(4), text("side")]), Rect(0, 0, 300, 60))
+  show(
+    "framed editor in a column",
+    column([framed.named("code"), text("below")]),
+    Rect(0, 0, 200, 100),
+  )
+  show(
+    "editor in a row",
+    row([codeEditor(document("x"), 6, 120, 2).padding(4), text("side")]),
+    Rect(0, 0, 300, 60),
+  )
   val Window = Rect(0, 0, 900, 500)
   val dk = dock(intSignal(200), intSignal(190), intSignal(120))
   _ = dk.register("tree", DockEdge.Left, true)

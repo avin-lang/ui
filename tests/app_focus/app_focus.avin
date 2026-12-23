@@ -122,9 +122,10 @@ focusBeforeItAppears()
   val a = stringSignal("ab")
   val late = stringSignal("cd")
   var shown = false
-  val ui = () -> if shown then column(
-    [textField(a, 1), textField(late, 7)]
-  ) else column([textField(a, 1)])
+  val ui = () -> if shown then column([
+    textField(a, 1),
+    textField(late, 7),
+  ]) else column([textField(a, 1)])
   var typingWhileWaiting = false
   val script = (n: int) ->
     if n == 2 then focus(1)

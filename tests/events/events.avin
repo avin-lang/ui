@@ -6,8 +6,8 @@ module tests.events
 import tests.{assertSaid, say}
 
 import dev.avinlang.ui.{
-  Duplicate, Missed, Rect, Unknown, View, Warning, button, column, intSignal, invalidate, recorder, render, row,
-  snapshot, stringSignal, tabs, tap, text, textArea, textField, writes
+  Duplicate, Missed, Rect, Unknown, View, Warning, button, column, intSignal, invalidate, recorder,
+  render, row, snapshot, stringSignal, tabs, tap, text, textArea, textField, writes
 }
 
 val Screen = Rect(0, 0, 400, 300)
@@ -33,11 +33,17 @@ events()
   val panel = column(
     [
       text("title"),
-      row([button("+", counter.bump).named("plus"), button("-", () -> counter.count -= 1, Warning).named("minus")], 4)
+      row(
+        [
+          button("+", counter.bump).named("plus"),
+          button("-", () -> counter.count -= 1, Warning).named("minus"),
+        ],
+        4,
+      ),
     ],
-    8
+    8,
   )
-  for _ in 0 ..< 3
+  for _ in 0..<3
     _ = tap(panel, "plus", Screen)
   _ = tap(panel, "minus", Screen)
   say(counter.count)
@@ -58,7 +64,10 @@ events()
   say(tap(text("x"), "x", Screen) match
     Err(Missed(Unknown, _)) -> "unknown"
     _ -> "other")
-  val twice = row([button("a", () -> count += 1000).named("same"), button("b", () -> count += 1000).named("same")])
+  val twice = row([
+    button("a", () -> count += 1000).named("same"),
+    button("b", () -> count += 1000).named("same"),
+  ])
   say(tap(twice, "same", Screen) match
     Err(Missed(Duplicate, m)) -> s"duplicate: ${m.contains("names two controls")}"
     _ -> "other")
@@ -97,19 +106,15 @@ events()
   say(snapshot(tabbed, recorder(), Screen).dump())
   say(built)
   // A text field and an area show the text they edit.
-  say(
-    snapshot(
-      column(
-        [
-          textField(stringSignal("typed"), 1, hint = "name"),
-          textArea(stringSignal("two\nlines"), 2, rows = 2),
-          textField(stringSignal(""), 3, width = 50, hint = "empty")
-        ]
-      ),
-      recorder(),
-      Screen
-    ).dump()
-  )
+  say(snapshot(
+    column([
+      textField(stringSignal("typed"), 1, hint = "name"),
+      textArea(stringSignal("two\nlines"), 2, rows = 2),
+      textField(stringSignal(""), 3, width = 50, hint = "empty"),
+    ]),
+    recorder(),
+    Screen,
+  ).dump())
   // A tap's callback may move the counter the frame loop rebuilds by, as `invalidate` does.
   val rebuild = button("rebuild", () -> invalidate()).named("rebuild")
   val before = writes()
@@ -127,15 +132,18 @@ events()
   // A callback's trees outlive it: the view a callback built is tapped afterwards.
   var later: Vector[View] = []
   _ = tap(
-    button("make", () -> later = later :+ button("made", () -> inner += 100).named("made")).named("make"),
+    button(
+      "make",
+      () -> later = later :+ button("made", () -> inner += 100).named("made"),
+    ).named("make"),
     "make",
-    Screen
+    Screen,
   )
   _ = tap(later(0), "made", Screen)
   say(inner)
   // Many taps while the collector runs, each callback a closure of its own.
   var total = 0
-  for i in 0 ..< 500
+  for i in 0..<500
     val b = button(s"$i", () -> total += i).named("b")
     Array.fill(64, i)
     _ = tap(b, "b", Screen)

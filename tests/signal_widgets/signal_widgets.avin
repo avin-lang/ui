@@ -6,7 +6,8 @@ module tests.signal_widgets
 import tests.{assertSaid, say}
 
 import dev.avinlang.ui.{
-  Rect, boolSignal, checkbox, intSignal, radio, radioGroup, realSignal, slider, switch, tabs, tap, text
+  Rect, boolSignal, checkbox, intSignal, radio, radioGroup, realSignal, slider, switch, tabs, tap,
+  text
 }
 
 val Screen = Rect(0, 0, 400, 300)

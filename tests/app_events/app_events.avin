@@ -96,9 +96,7 @@ private cmd(letter: string) -> Press = Press(Key.Typed(letter), false, false, fa
 
 private plain(k: Key) -> Press = Press(k, false, false, false, false)
 
-@test(
-  "a Command chord reaches onKey while an editor is focused, and `true` keeps it from the editor"
-)
+@test("a Command chord reaches onKey while an editor is focused, and `true` keeps it from the editor")
 chordWhileEditing()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   val d = document("one\ntwo")
@@ -232,7 +230,7 @@ noHandlers()
 // `size`: a bigger size gives fewer rows and columns to the same distance, a narrower face more columns.
 private landing(font: string, size: real) -> Pos
   var text = ""
-  for _ in 0 ..< 12 do text = text + "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\n"
+  for _ in 0..<12 do text = text + "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\n"
   val ed = codeEditor(document(text), 1, width = 380, rows = 12)
   var at = Pos(0, 0)
   val script = (n: int) ->
@@ -241,9 +239,15 @@ private landing(font: string, size: real) -> Pos
       stop()
   val frames = Frames(script)
   assertEq(
-    run(
-      app("font", () -> ed, frames.ground, width = 400, height = 300, font = font, size = size)
-    ).isOk,
+    run(app(
+      "font",
+      () -> ed,
+      frames.ground,
+      width = 400,
+      height = 300,
+      font = font,
+      size = size,
+    )).isOk,
     true,
   )
   at

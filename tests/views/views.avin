@@ -5,8 +5,8 @@ module tests.views
 import tests.{assertSaid, say, sayLines}
 
 import dev.avinlang.ui.{
-  Body, Caption, Display, Rect, Title, View, column, divider, grid, intSignal, recorder, render, row, scroll, snapshot,
-  spacer, text
+  Body, Caption, Display, Rect, Title, View, column, divider, grid, intSignal, recorder, render,
+  row, scroll, snapshot, spacer, text
 }
 
 val Screen = Rect(0, 0, 400, 300)
@@ -54,7 +54,10 @@ views()
   show("one spacer pushes to the end", row([spacer(), text("end")]))
   show("nested", column([row([text("1"), text("2")], 2), row([text("3")]), column([])], 6))
   show("grid", grid([text("half").cell(12), text("half").cell(12), text("all")]))
-  show("scroll", scroll(column([text("r0"), text("r1"), text("r2"), text("r3")]), intSignal(16), 32))
+  show(
+    "scroll",
+    scroll(column([text("r0"), text("r1"), text("r2"), text("r3")]), intSignal(16), 32),
+  )
   // Every modifier, alone and chained.
   val t = text("m")
   show("padding", t.padding(8))
@@ -73,18 +76,16 @@ views()
   show("named", t.named("the.m"))
   show("chain", text("chain").padding(2).panel().padding(4).named("chained"))
   // What a view asks of its container's leftover.
-  say(
-    s"weights ${t.weight()} ${spacer().weight()} ${t.flex().weight()} ${t.flex(5).weight()} ${t.padding(1).weight()}"
-  )
+  say(s"weights ${t.weight()} ${spacer().weight()} ${t.flex().weight()} ${t.flex(5).weight()} ${t.padding(1).weight()}")
   // A tree from a collection, and a deep one.
-  val labels = (0 ..< 5).map(i -> s"item $i")
+  val labels = (0..<5).map(i -> s"item $i")
   show("mapped", column(labels.map(s -> text(s)).toVector, 1))
   var deep = text("core")
-  for i in 0 ..< 40
+  for i in 0..<40
     deep = deep.padding(1)
   show("deep", deep)
   var wide: Vector[View] = []
-  for i in 0 ..< 200
+  for i in 0..<200
     wide = wide :+ text(s"$i")
   say(snapshot(column(wide), recorder(), Rect(0, 0, 400, 4000)).len())
   // One view is the child of two containers, and outlives the vector it was given in.
@@ -96,7 +97,7 @@ views()
   // Views kept in Avin's own collections and objects, while the collector runs.
   var many: List[View] = List()
   var drawnBytes = 0
-  for i in 0 ..< 3000
+  for i in 0..<3000
     val v = column([text(s"$i").padding(i rem 7), row([spacer(), text("x")])], i rem 3)
     if i rem 100 == 0 then many = v :: many
     drawnBytes += drawn(v).byteLength

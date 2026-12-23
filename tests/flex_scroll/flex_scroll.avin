@@ -10,7 +10,7 @@ import dev.avinlang.ui.{
 }
 
 // Ten rows of 16 points, 160 tall.
-private rows() -> View = column((0 ..< 10).map(i -> text(s"row $i")).toVector)
+private rows() -> View = column((0..<10).map(i -> text(s"row $i")).toVector)
 
 private show(title: string, v: View, at: Rect)
   say(s"-- $title")
@@ -37,17 +37,15 @@ fillsFlexParent()
 @test("a scroll under flex grows and shrinks with the room its column is given")
 followsTheRoom()
   for h in [48, 64, 120, 400]
-    val page = column(
-      [text("head"), scroll(rows(), intSignal(0)).flex().named("list"), text("foot")]
-    )
+    val page =
+      column([text("head"), scroll(rows(), intSignal(0)).flex().named("list"), text("foot")])
     say(s"$h ${placed(page, "list", Rect(0, 0, 200, h))}")
   assertSaid("flex_scroll_room")
 
 @test("a scroll with no flex is as tall as its content, up to the room it is offered")
 noFlex()
-  val short = column(
-    [scroll(column([text("one"), text("two")]), intSignal(0)).named("short"), text("after")]
-  )
+  val short =
+    column([scroll(column([text("one"), text("two")]), intSignal(0)).named("short"), text("after")])
   say(placed(short, "short", Rect(0, 0, 200, 300)))
   say(placed(short, "after", Rect(0, 0, 200, 300)))
   val tall = column([scroll(rows(), intSignal(0)).named("tall")])

@@ -185,7 +185,7 @@ byteColumns()
   // A horizontal move is one character, whatever the size of `delta`; é is two bytes and 🔎 four.
   d.horizontal(4)
   assertEq(d.caret(), Pos(0, 1))
-  for _ in 0 ..< 3 do d.horizontal(1)
+  for _ in 0..<3 do d.horizontal(1)
   assertEq(d.caret(), Pos(0, 5))
   d.horizontal(1)
   assertEq(d.caret(), Pos(0, 9))

@@ -3,7 +3,10 @@ module tests.colors
 // The colour modifiers: a colour is an `int` holding `0xRRGGBB`, passed into syslui's unsigned colour
 // with a check, and the recording canvas writes down the colour each one drew.
 import tests.{assertSaid, say, sayLines}
-import dev.avinlang.ui.{Rect, View, button, column, darken, lighten, mix, recorder, render, rgb, snapshot, text}
+
+import dev.avinlang.ui.{
+  Rect, View, button, column, darken, lighten, mix, recorder, render, rgb, snapshot, text
+}
 
 private val ColorScreen = Rect(0, 0, 200, 100)
 
@@ -18,18 +21,30 @@ private showColors(title: string, v: View)
 colorModifiers()
   showColors("background", text("a").background(0xFF0000))
   showColors("background rounded", text("a").background(0x00FF00, 4))
-  showColors("black and white", column([text("b").background(0x000000), text("w").background(0xFFFFFF)]))
+  showColors(
+    "black and white",
+    column([text("b").background(0x000000), text("w").background(0xFFFFFF)]),
+  )
   showColors("border", text("a").border(0x0000FF))
   showColors("border wide dashed", text("a").border(0x123456, 2, 3, 5))
   showColors("foreground", text("ink").foreground(0xABCDEF))
-  showColors("foreground nested", column([text("x"), text("y").foreground(0x010203)]).foreground(0x0A0B0C))
+  showColors(
+    "foreground nested",
+    column([text("x"), text("y").foreground(0x010203)]).foreground(0x0A0B0C),
+  )
   showColors("tinted", button("go", () -> ()).tinted(0x3A6EA5))
   // Every modifier at once, in a chain read from the innermost view out.
-  showColors("chain", text("all").foreground(0x111111).padding(2).background(0x222222, 1).border(0x333333))
-  showColors("spec example", text("Saved").foreground(0xFFFFFF).padding(8).background(darken(0x3E9B5F, 20), 6))
+  showColors(
+    "chain",
+    text("all").foreground(0x111111).padding(2).background(0x222222, 1).border(0x333333),
+  )
+  showColors(
+    "spec example",
+    text("Saved").foreground(0xFFFFFF).padding(8).background(darken(0x3E9B5F, 20), 6),
+  )
   // A colour made while the program runs is checked as a literal is.
   var shades: Vector[View] = []
-  for i in 0 ..< 4
+  for i in 0..<4
     shades = shades :+ text(s"$i").background(rgb(i * 85, 255 - i * 85, 0))
   showColors("computed", column(shades))
   say(rgb(0, 0, 0))

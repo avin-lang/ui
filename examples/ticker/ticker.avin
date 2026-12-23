@@ -10,7 +10,8 @@ import avin.threads.{sleep, spawn}
 import avin.time.millis
 
 import dev.avinlang.ui.{
-  State, Title, View, app, column, component, inbox, post, root, row, run, saveFrame, spacer, state, stop, text
+  State, Title, View, app, column, component, inbox, post, root, row, run, saveFrame, spacer, state,
+  stop, text
 }
 
 shown(ticks: State[int]) -> View = component c ->
@@ -19,9 +20,9 @@ shown(ticks: State[int]) -> View = component c ->
       spacer(),
       row([spacer(), text(s"${ticks.get()}").textStyle(Title), spacer()]),
       row([spacer(), text("ticks from another thread"), spacer()]),
-      spacer()
+      spacer(),
     ],
-    16
+    16,
   ).padding(24)
 
 main(args: Vector[string]) -> int

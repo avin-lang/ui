@@ -6,8 +6,8 @@
 // row keeps what it remembers, here whether it is asking to confirm a removal, wherever the filter
 // moves it. With an argument, the program writes its first frame to that PNG file and stops.
 import dev.avinlang.ui.{
-  Caption, Error, Outline, State, Title, View, app, button, checkbox, column, component, divider, invalidate, keyed,
-  radioGroup, root, row, run, saveFrame, spacer, state, stop, text, textField
+  Caption, Error, Outline, State, Title, View, app, button, checkbox, column, component, divider,
+  invalidate, keyed, radioGroup, root, row, run, saveFrame, spacer, state, stop, text, textField
 }
 
 class Item(val id: int, val label: string)
@@ -32,7 +32,7 @@ entry(item: Item, remove: (Item) -> unit) -> View = keyed(item.id) c ->
 
 todo(start: Vector[string]) -> View = component c ->
   val nextId = c.state(start.length)
-  val items = c.state((0 ..< start.length).map(i -> Item(i, start(i))).toVector)
+  val items = c.state((0..<start.length).map(i -> Item(i, start(i))).toVector)
   val draft = c.state("")
   val filter = c.state(0)
   val add = () ->
@@ -50,17 +50,17 @@ todo(start: Vector[string]) -> View = component c ->
       row(
         [
           textField(draft, 1, width = 260, hint = "Something to do", onEnter = add).named("draft"),
-          button("Add", add).named("add")
+          button("Add", add).named("add"),
         ],
-        8
+        8,
       ),
       radioGroup(Filters, filter).named("filter"),
       divider(),
       column(shown.map(x -> entry(x, remove)), 6),
       spacer(),
-      text(s"$left left").textStyle(Caption)
+      text(s"$left left").textStyle(Caption),
     ],
-    12
+    12,
   ).padding(20)
 
 main(args: Vector[string]) -> int

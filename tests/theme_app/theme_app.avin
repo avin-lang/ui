@@ -37,9 +37,14 @@ forcedDark()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   val seen = Buffer[Theme]()
   assertEq(
-    run(
-      app("dark", noting(seen), frames(3), width = 320, height = 160, theme = () -> Theme.dark())
-    ).isOk,
+    run(app(
+      "dark",
+      noting(seen),
+      frames(3),
+      width = 320,
+      height = 160,
+      theme = () -> Theme.dark(),
+    )).isOk,
     true,
   )
   assertEq(seen.length > 0, true)
@@ -50,9 +55,14 @@ forcedLight()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   val seen = Buffer[Theme]()
   assertEq(
-    run(
-      app("light", noting(seen), frames(3), width = 320, height = 160, theme = () -> Theme.light())
-    ).isOk,
+    run(app(
+      "light",
+      noting(seen),
+      frames(3),
+      width = 320,
+      height = 160,
+      theme = () -> Theme.light(),
+    )).isOk,
     true,
   )
   assertEq(seen.length > 0, true)
@@ -81,9 +91,14 @@ changesAtRunTime()
       dark = true
       invalidate()
   assertEq(
-    run(
-      app("switch", noting(seen), frames(6, script), width = 320, height = 160, theme = theme)
-    ).isOk,
+    run(app(
+      "switch",
+      noting(seen),
+      frames(6, script),
+      width = 320,
+      height = 160,
+      theme = theme,
+    )).isOk,
     true,
   )
   val all = seen.toVector

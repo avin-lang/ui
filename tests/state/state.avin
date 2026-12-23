@@ -47,7 +47,7 @@ stateValues()
   b.update(x -> not x)
   say(b.get())
   val xs: State[Vector[int]] = state([])
-  for i in 1 .. 3
+  for i in 1..3
     xs.update(v -> v :+ i)
   say(xs.get())
   val o: State[Option[string]] = state(None)
@@ -72,7 +72,7 @@ stateValues()
   val outer = state(state(1))
   outer.get().set(7)
   say(outer.get().get())
-  val all = (0 ..< 5).map(i -> state(i)).toVector
+  val all = (0..<5).map(i -> state(i)).toVector
   val bumps = all.map(st -> () -> st.update(x -> x + 100))
   for bump in bumps
     bump()
@@ -141,7 +141,7 @@ stateValues()
   say(s"${doubled.get()} ${label.get()}")
   // Many states made and dropped while the collector runs, each set and read back.
   var total: long = 0
-  for i in 0 ..< 3000
+  for i in 0..<3000
     val st = state(s"$i")
     Array.fill(32, i)
     st.update(v -> v + "0")

@@ -11,10 +11,10 @@ private clipboardTextOf() -> string
 @sysl("sh.sysl.sdl3.has_clipboard_text")
 private holdsClipboardText() -> bool
 
-/// The clipboard's text, or `None` when it holds no text, or only the empty string.
+// The clipboard's text, or `None` when it holds no text, or only the empty string.
 clipboardText() -> Option[string] = if holdsClipboardText() then Some(clipboardTextOf()) else None
 
-/// Replace the clipboard's text with `text`; `false` when SDL refused, as it does with no video
-/// subsystem up.
+// Replace the clipboard's text with `text`; `false` when SDL refused, as it does with no video
+// subsystem up.
 @sysl("sh.sysl.sdl3.set_clipboard_text")
 setClipboardText(text: string) -> bool

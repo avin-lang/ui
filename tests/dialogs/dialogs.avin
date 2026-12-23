@@ -235,7 +235,7 @@ answerCaptures()
   eventsUp()
   noDriver()
   var failures = 0
-  for i in 0 ..< 5 do openFile(r -> if failure(r).isDefined then failures += 1)
+  for i in 0..<5 do openFile(r -> if failure(r).isDefined then failures += 1)
   assertEq(deliverDialogs(), 5)
   assertEq(failures, 5)
 

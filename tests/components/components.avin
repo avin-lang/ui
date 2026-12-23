@@ -7,8 +7,8 @@ module tests.components
 import tests.{assertSaid, say}
 
 import dev.avinlang.ui.{
-  Missed, Rect, Scope, State, View, button, column, component, derived, keyed, recorder, root, row, snapshot, state,
-  tabs, intSignal, tap, text
+  Missed, Rect, Scope, State, View, button, column, component, derived, keyed, recorder, root, row,
+  snapshot, state, tabs, intSignal, tap, text
 }
 
 val Screen = Rect(0, 0, 400, 600)
@@ -117,9 +117,10 @@ components()
   say(texts(keyedList()))
   // Keys by int, and keys that look alike: "1" written as an int and as a string is one key, and a
   // key never meets a component placed without one.
-  val mixed = root(
-    () -> column([keyed(1, c -> text(s"${c.state(5).get()}")), component(c -> text(s"${c.state(6).get()}"))])
-  )
+  val mixed = root(() -> column([
+    keyed(1, c -> text(s"${c.state(5).get()}")),
+    component(c -> text(s"${c.state(6).get()}")),
+  ]))
   say(texts(mixed()))
   // Empty and Unicode keys are keys like any other.
   val odd = root(() -> column([keyedCounter(""), keyedCounter("ключ ✓")]))
@@ -128,7 +129,8 @@ components()
 
   // A component left out of a build loses its state: built again, it starts from the beginning.
   val showing = state(true)
-  val toggled = root(() -> column([if showing.get() then keyedCounter("t") else text("hidden"), counter("stays")]))
+  val toggled = root(() ->
+    column([if showing.get() then keyedCounter("t") else text("hidden"), counter("stays")]))
   v = toggled()
   _ = tap(v, "add-t", Screen)
   _ = tap(v, "add-stays", Screen)
@@ -139,7 +141,8 @@ components()
   say(texts(toggled()))
   // A component left out drops what it built inside it too.
   val inside = state(true)
-  val parent = root(() -> if inside.get() then component(c -> column([text("p"), counter("child")])) else text("none"))
+  val parent = root(() ->
+    if inside.get() then component(c -> column([text("p"), counter("child")])) else text("none"))
   _ = tap(parent(), "add-child", Screen)
   say(texts(parent()))
   inside.set(false)
@@ -148,7 +151,8 @@ components()
   say(texts(parent()))
   // An unkeyed component that disappears shifts the places after it: the next one takes its state.
   val first = state(true)
-  val shifting = root(() -> column((if first.get() then [counter("one")] else []) ++ [counter("two")]))
+  val shifting =
+    root(() -> column((if first.get() then [counter("one")] else []) ++ [counter("two")]))
   _ = tap(shifting(), "add-one", Screen)
   first.set(false)
   say(texts(shifting()))
@@ -188,9 +192,10 @@ components()
 
   // A tap's callback that sets state, then the build after it.
   val lastTapped = state("")
-  val buttons = root(
-    () -> column([button("left", () -> lastTapped.set("left")).named("left"), text(s"last=${lastTapped.get()}")])
-  )
+  val buttons = root(() -> column([
+    button("left", () -> lastTapped.set("left")).named("left"),
+    text(s"last=${lastTapped.get()}"),
+  ]))
   say(said(tap(buttons(), "left", Screen)))
   say(texts(buttons()))
   assertSaid("components")
