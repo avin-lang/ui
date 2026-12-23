@@ -676,7 +676,8 @@ stops.
 
 `avin test` runs the package's tests with no display: trees are drawn on the recording canvas,
 and the tests of the frame loop ask SDL for its dummy video driver, which shows nothing; those of
-`onKey` and `onQuit` push SDL's own key, click and quit events onto its queue. A test
+`onKey` and `onQuit` push SDL's own key, click and quit events onto its queue. They ask in the program,
+which SDL refuses where the environment names a driver, so run them with `SDL_VIDEO_DRIVER` unset. A test
 that prints compares what it said with `tests/expected/<name>.out`.
 
 ## License
