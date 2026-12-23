@@ -83,7 +83,8 @@ outlives the vector it was made from. A view closed with `close()` and then give
 stops the program at the call:
 
 ```text
-avin: trap: `View` is closed at main.avin:11:13
+avin: trap: `View` is closed
+  at main.avin:11:13
 ```
 
 ### Colours
@@ -94,7 +95,8 @@ any [integer parameter](https://avinlang.dev/spec/sysl-bindings/#integer-paramet
 negative colour stops the program where the modifier was called.
 
 ```text
-avin: trap: value out of range for u32 at main.avin:11:12
+avin: trap: value out of range for u32
+  at main.avin:11:12
 ```
 
 | Function | Colour |
@@ -506,8 +508,10 @@ for another type than the last build's in that place, or a request made after th
 callback the build left behind, stops the program:
 
 ```text
-avin: trap: a component asked for the values it keeps in a different order from its last build
-avin: trap: a component's scope was asked for a value outside the component's build
+avin: trap: a component asked for the values it keeps in a different order
+            from its last build
+avin: trap: a component's scope was asked for a value outside the
+            component's build
 ```
 
 **`root(body)`** answers the function a frame loop calls for its tree, `app(title, root(screen),
@@ -629,7 +633,8 @@ spawn(() ->
   stops the program:
 
   ```text
-  avin: trap: an inbox was asked from the main thread, which would wait for itself to handle the message
+  avin: trap: an inbox was asked from the main thread, which would wait for
+              itself to handle the message
   ```
 
   A send or a post from the main thread, from a handler too, is queued like any other.

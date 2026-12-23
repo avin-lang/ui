@@ -57,7 +57,7 @@ signals()
   for i in 0 ..< 3000
     val t = stringSignal(s"$i")
     Array.fill(32, i)
-    sum += long(t.read().toInt())
+    sum += long(t.read().toInt)
   say(sum)
   // Closed, a signal's value goes back, and the handle is closed for good.
   val gone = intSignal(7)

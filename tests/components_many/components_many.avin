@@ -23,7 +23,7 @@ total(v: View) -> long
   var sum: long = 0
   for line in snapshot(v, recorder(), Screen).dump().split("\n")
     if line.contains(" text \"") and not line.contains("\"in")
-      sum += long(line.split("\"")(1).toInt())
+      sum += long(line.split("\"")(1).toInt)
   sum
 
 @test("many components built again and again keep their own state while the collector runs")
