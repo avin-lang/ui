@@ -1,0 +1,56 @@
+module tests.screenless
+
+// The README's section on testing an interface without a screen, as it is written there, and what it
+// says of a window on SDL's dummy video driver: a picture of one pixel to a point, in the light theme.
+import avin.fs
+
+import dev.avinlang.ui.{
+  Appearance, IntSignal, Rect, View, app, appearance, button, column, intSignal, invalidate,
+  recorder, run, saveFrame, snapshot, stop, tap, text
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+counter(count: IntSignal) -> View =
+  column(
+    [text(s"${count.read()}"), button("Add one", () -> count.set(count.read() + 1)).named("add")],
+    16,
+  )
+
+private val Screen = Rect(0, 0, 360, 240)
+
+@test("tapping the button adds one to the count on screen")
+addsOne()
+  val count = intSignal(0)
+  assertEq(tap(counter(count), "add", Screen).isOk, true)
+  assertEq(count.read(), 1)
+  assertEq(snapshot(counter(count), recorder(), Screen).dump().contains("text \"1\""), true)
+
+// The big-endian number in the four bytes at `at`.
+private wordAt(bytes: Vector[byte], at: int) -> int =
+  bytes.drop(at).take(4).foldLeft(0, (n, b) -> n * 256 + (int(b) & 0xFF))
+
+@test(
+  "a frame saved under the dummy driver is one pixel to a point, and the system's theme is light"
+)
+savedFrame()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val dir = fs.createTempDir("ui-screenless").ok.get
+  val file = s"$dir/frame.png"
+  val count = intSignal(0)
+  val seen = Buffer[Appearance]()
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    seen.append(appearance())
+    if builds == 1 then saveFrame(file) else stop()
+    invalidate()
+    counter(count)
+  assertEq(run(app("Counter", tree, width = 360, height = 240)).isOk, true)
+  assertEq(seen.toVector.forall(a -> a == Appearance.Light), true)
+  // A PNG file's width and height follow its signature and its first chunk's length and name.
+  val bytes = fs.readBytes(file).ok.get.toVector
+  assertEq((wordAt(bytes, 16), wordAt(bytes, 20)), (360, 240))
+  assertEq(fs.removeDirAll(dir).isOk, true)

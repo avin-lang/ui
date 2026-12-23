@@ -15,7 +15,7 @@ appWithoutWindow()
     built += 1
     screen(built)
   val a = app("Counter", tree, () -> 0x202020)
-  val b = app("Sized", () -> text("sized"), () -> 4294967295, width = 320, height = 480)
+  val b = app("Sized", () -> text("sized"), () -> 0xFFFFFF, width = 320, height = 480)
   val apps: Vector[App] = [a, b]
   assertEq(apps.length, 2)
   assertEq(built, 0)

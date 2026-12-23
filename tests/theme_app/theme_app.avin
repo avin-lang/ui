@@ -24,7 +24,7 @@ private noting(seen: Buffer[Theme]) -> () -> View =
         ])
 
 // A window colour that runs `script` with each frame's number and stops the loop at frame `last`.
-private frames(last: int, script: int -> unit = n -> ()) -> () -> long
+private frames(last: int, script: int -> unit = n -> ()) -> () -> int
   var n = 0
   () ->
     n += 1

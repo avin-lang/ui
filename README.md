@@ -36,7 +36,7 @@ add()
 
 screen() -> View = column([text(s"$count"), button("Add one", add)], 16)
 
-main() -> int = run(app("Counter", screen, () -> 0x1E1E2E)) match
+main() -> int = run(app("Counter", screen)) match
   Ok(_) -> 0
   Err(_) -> 1
 ```
@@ -268,7 +268,8 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 
 | Function | |
 | --- | --- |
-| `app(title, tree, ground, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, the function answering its colour, `0xRRGGBB`, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. Nothing is opened |
+| `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. The window behind the tree is the theme's `panel` colour. Nothing is opened |
+| `app(title, tree, ground, …)` | The same with a colour of the program's own behind the tree: `ground: () -> int` answers it, `0xRRGGBB`, once a frame ([below](#theme-and-appearance)) |
 | `typing()` | Whether a view has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` with no window running |
 | `focus(id)` | Gives the keyboard to the text field or editor made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
 | `focusNone()` | Takes the keyboard from whichever view has it, applied as `focus` is, so `typing()` reads `false` afterwards |
@@ -282,12 +283,12 @@ running for each call of `tree` and `ground` and every control's callback. A win
 [main thread](https://avinlang.dev/spec/threads/#lightweight-threads), the operating system thread `main` was called
 on, which is never a lightweight thread; at the start of every frame the loop runs the
 [work other threads have handed it](#threads), and when the loop ends `run` runs what is still
-waiting before it returns. `ground` answers a
-`long`, which Sysl takes as the `u32` syslui asks for, [checked](https://avinlang.dev/spec/sysl-bindings/#callbacks): an
-answer below 0 or past `0xFFFFFFFF` stops the program.
+waiting before it returns. `ground` answers an `int`, as every [colour](#colours) is, which Sysl takes
+as the `u32` syslui asks for, [checked](https://avinlang.dev/spec/sysl-bindings/#callbacks): an answer below 0 stops the
+program.
 
 Only the account at the screen can open a window: `run` from a process with no window session waits
-for one for ever. A test draws with no window instead.
+for one for ever. A test draws [with no window](#testing-an-interface-without-a-screen) instead.
 
 ### Keys, closing, font and size
 
@@ -331,11 +332,19 @@ theme at run time, from the next frame built after that state is written:
 
 ```text
 val dark = state(true)
-run(app("Forge", tree, () -> 0x1C2030, theme = () -> if dark.get() then Theme.dark() else Theme.light()))
+run(app("Forge", tree, theme = () -> if dark.get() then Theme.dark() else Theme.light()))
 ```
 
-`ground`, the window's own colour behind the tree, is the application's and no theme's: an
-application following the system answers it from `appearance()` too.
+The window's own colour behind the tree, its ground, is the `panel` of the theme the tree was built
+in, so it changes together with the text on it.
+
+A program that gives `app` a `ground` keeps it, whatever the theme. A fixed ground does not follow the
+theme while the text on it does: under `() -> 0x1E1E2E` the light theme's dark text cannot be read. A
+program with a fixed ground fixes its theme too:
+
+```text
+run(app("Night", tree, () -> 0x1E1E2E, theme = () -> Theme.dark()))
+```
 
 ## The clipboard
 
@@ -419,6 +428,44 @@ A key no control on screen answers to, and a name two controls share, are `Err(M
 ```text
 Unknown: nothing on screen is called 'nothing'
 ```
+
+### Testing an interface without a screen
+
+A program that builds its interface with a function can check it in `avin test`, with no window and no
+display. `tap` presses a control by the name `named` gave it, and a `snapshot`'s `dump()` says what is on
+screen, a line for each thing:
+
+```avin
+import dev.avinlang.ui.{IntSignal, Rect, View, button, column, intSignal, recorder, snapshot, tap, text}
+
+counter(count: IntSignal) -> View =
+  column([text(s"${count.read()}"), button("Add one", () -> count.set(count.read() + 1)).named("add")], 16)
+
+private val Screen = Rect(0, 0, 360, 240)
+
+@test("tapping the button adds one to the count on screen")
+addsOne()
+  val count = intSignal(0)
+  assertEq(tap(counter(count), "add", Screen).isOk, true)
+  assertEq(count.read(), 1)
+  assertEq(snapshot(counter(count), recorder(), Screen).dump().contains("text \"1\""), true)
+```
+
+`render` on a `recorder()` followed by `c.dump()` gives the drawing itself, its colours and places
+included. The recording canvas has a font of its own, so the widths it answers are not the window's, and
+it takes no keys: a test of typing runs the window's loop.
+
+The loop runs without a display too, on SDL's dummy video driver, which draws every frame and shows none.
+The environment variable `SDL_VIDEO_DRIVER` asks for it, and `saveFrame` then writes a frame to look at:
+
+```sh
+SDL_VIDEO_DRIVER=dummy avin test
+SDL_VIDEO_DRIVER=dummy avin run examples/counter -- counter.png
+```
+
+A picture written this way is one pixel to a point, and one from a window on a display has that display's
+own density. The dummy driver knows no light or dark setting, so `Theme.system()` is the light theme
+under it.
 
 ## Components and state
 

@@ -279,7 +279,7 @@ frameDelivery()
   assert(setHint("SDL_VIDEO_DRIVER", "dummy"))
   noDriver()
   var frames = 0
-  val ground: () -> long = () ->
+  val ground: () -> int = () ->
     frames += 1
     if frames == 1
       say(s"asked in frame 1 with ${dialogsWaiting()} waiting")

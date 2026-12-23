@@ -54,7 +54,7 @@ private erase()
 // loop at `Cap`.
 class Frames(script: int -> unit)
   var frame = 0
-  ground() -> long
+  ground() -> int
     frame += 1
     script(frame)
     if frame == Cap then stop()

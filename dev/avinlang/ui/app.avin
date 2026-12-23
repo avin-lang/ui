@@ -15,7 +15,7 @@ class App
 private appOf(
     title: string,
     tree: () -> View,
-    ground: () -> long,
+    ground: () -> int,
     width: int,
     height: int,
     onEvent: SdlEvent -> bool,
@@ -27,6 +27,10 @@ private appOf(
 /// An application titled `title`, whose interface is whatever `tree` builds, on a window cleared to
 /// the colour `ground` answers, `0xRRGGBB`, and asking for `width` by `height` points. `tree` is
 /// called again on every frame after a signal has been written or `invalidate()` called.
+///
+/// `ground` is asked once a frame, and is the program's own: a fixed colour stays as it is while the
+/// text on it follows the theme, so a dark one is unreadable under a light theme. Leave `ground` out
+/// for one that follows the theme, or fix `theme` along with it.
 ///
 /// `onKey` hears every key that reaches the window as a `Press`, **before the focused view does**:
 /// answering `true` keeps the key from the view, `false` passes it on. Keys that are text arrive as
@@ -47,7 +51,7 @@ private appOf(
 app(
     title: string,
     tree: () -> View,
-    ground: () -> long,
+    ground: () -> int,
     width: int = 900,
     height: int = 660,
     onKey: Press -> bool = p -> false,
@@ -67,6 +71,29 @@ app(
     size,
     frameStarted,
   )
+
+/// The same application on a window cleared to its theme's own surface, `panel`: the ground is the one
+/// of the theme the tree on it was built in, so text drawn in the theme's `ink` is read on it whether
+/// the theme is light or dark, and stays so when the theme changes while the window is open.
+app(
+    title: string,
+    tree: () -> View,
+    width: int = 900,
+    height: int = 660,
+    onKey: Press -> bool = p -> false,
+    onQuit: () -> bool = () -> true,
+    font: string = "",
+    size: real = 15.0,
+    theme: () -> Theme = () -> Theme.system(),
+) -> App
+  // The theme of the last build. The loop builds the tree before it asks for the first ground.
+  var built: Option[Theme] = None
+  val noted = () ->
+    val t = theme()
+    built = Some(t)
+    t
+  val ground = () -> built.getOrElse(theme()).panel
+  app(title, tree, ground, width, height, onKey, onQuit, font, size, noted)
 
 // The tree `tree` builds, drawn in the theme `theme` answers as it is built.
 private themed(tree: () -> View, theme: () -> Theme) -> View

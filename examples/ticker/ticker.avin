@@ -37,7 +37,7 @@ main(args: Vector[string]) -> int
     post(() ->
       saveFrame(shot)
       stop()))
-  run(app("Ticker", root(() -> shown(ticks)), () -> 0x1E1E2E, width = 360, height = 240)) match
+  run(app("Ticker", root(() -> shown(ticks)), width = 360, height = 240)) match
     Ok(_) ->
       if shot != "" then println(ticks.get())
       0

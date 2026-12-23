@@ -23,7 +23,7 @@ postedFrames()
   val tree = () ->
     builds.append(s"built in frame ${frames + 1} with ${count.read()}")
     text(s"${count.read()}")
-  val ground: () -> long = () ->
+  val ground: () -> int = () ->
     frames += 1
     if frames == 1
       _ = setTo.send(8)

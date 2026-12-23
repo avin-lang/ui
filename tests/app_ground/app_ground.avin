@@ -1,0 +1,107 @@
+module tests.app_ground
+
+// The window's own colour when `app` is given none: the `panel` of the theme the tree was built in.
+// The windows run on SDL's dummy video driver, which shows nothing, and each writes one frame to a
+// PNG file; two windows of one size and one tree write the same bytes only if their grounds are the
+// same.
+import avin.fs
+import avin.math.{exp, log}
+import dev.avinlang.ui.{App, Theme, View, app, invalidate, post, run, saveFrame, stop, text}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+// The PNG file's bytes for the frame that build `at` of the tree is drawn in, in the window `made`
+// answers for that tree. `building` runs with each build's number.
+private picture(
+    made: (() -> View) -> App,
+    at: int = 1,
+    building: int -> unit = n -> (),
+) -> Vector[byte]
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val dir = fs.createTempDir("ui-ground").ok.get
+  val file = s"$dir/frame.png"
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    building(builds)
+    if builds == at then saveFrame(file)
+    if builds > at then stop()
+    // Asked for from the next frame: a write made while the tree is built belongs to that build.
+    post(() -> invalidate())
+    text("ground")
+  assertEq(run(made(tree)).isOk, true)
+  val bytes = fs.readBytes(file).ok.get.toVector
+  assertEq(fs.removeDirAll(dir).isOk, true)
+  bytes
+
+private val Wide = 120
+private val High = 60
+
+private fixed(ground: int, theme: () -> Theme) -> Vector[byte] =
+  picture(tree -> app("fixed", tree, () -> ground, width = Wide, height = High, theme = theme))
+
+private following(theme: () -> Theme) -> Vector[byte] =
+  picture(tree -> app("following", tree, width = Wide, height = High, theme = theme))
+
+@test("with no ground given the window is cleared to the panel colour of a light theme")
+lightGround()
+  val light = () -> Theme.light()
+  val drawn = following(light)
+  assertEq(drawn == fixed(Theme.light().panel, light), true)
+  assertEq(drawn == fixed(Theme.dark().panel, light), false)
+
+@test("with no ground given the window is cleared to the panel colour of a dark theme")
+darkGround()
+  val dark = () -> Theme.dark()
+  val drawn = following(dark)
+  assertEq(drawn == fixed(Theme.dark().panel, dark), true)
+  assertEq(drawn == fixed(Theme.light().panel, dark), false)
+
+@test("with neither a ground nor a theme given the ground follows the system's theme")
+systemGround()
+  val drawn = picture(tree -> app("system", tree, width = Wide, height = High))
+  assertEq(drawn == fixed(Theme.system().panel, () -> Theme.system()), true)
+
+@test("the ground changes with the theme on the frame built after the change")
+changedGround()
+  var dark = false
+  val drawn = picture(
+    tree ->
+      app(
+        "changed",
+        tree,
+        width = Wide,
+        height = High,
+        theme = () -> if dark then Theme.dark() else Theme.light(),
+      ),
+    at = 3,
+    building = n -> if n == 2 then dark = true,
+  )
+  assertEq(drawn == fixed(Theme.dark().panel, () -> Theme.dark()), true)
+
+@test("a ground a program gives is kept whatever the theme")
+givenGround()
+  val given = fixed(0x1E1E2E, () -> Theme.light())
+  assertEq(given == following(() -> Theme.light()), false)
+  assertEq(given == fixed(0x1E1E2F, () -> Theme.light()), false)
+
+// One channel of a colour, made linear as WCAG 2.2 defines it.
+private linear(color: int, shift: int) -> real
+  val s = real((color >> shift) & 0xFF) / 255.0
+  if s <= 0.04045 then s / 12.92 else exp(2.4 * log((s + 0.055) / 1.055))
+
+private luminance(color: int) -> real =
+  0.2126 * linear(color, 16) + 0.7152 * linear(color, 8) + 0.0722 * linear(color, 0)
+
+// The contrast ratio of two colours, from 1 to 21.
+private contrast(a: int, b: int) -> real
+  val x = luminance(a)
+  val y = luminance(b)
+  (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+@test("each theme's text reads on the ground its window is given")
+readableGround()
+  for t in [Theme.light(), Theme.dark()] do assertEq(contrast(t.ink, t.panel) >= 4.5, true)
+  assertEq(contrast(Theme.light().ink, 0x1E1E2E) < 1.1, true)

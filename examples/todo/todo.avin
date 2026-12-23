@@ -74,7 +74,7 @@ main(args: Vector[string]) -> int
       if frames == 1 then saveFrame(shot) else stop()
       invalidate()
     build()
-  run(app("To do", tree, () -> 0x1E1E2E, width = 480, height = 520)) match
+  run(app("To do", tree, width = 480, height = 520)) match
     Ok(_) -> 0
     Err(message) ->
       eprintln(message)
