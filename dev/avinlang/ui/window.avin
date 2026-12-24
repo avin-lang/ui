@@ -1,0 +1,53 @@
+module dev.avinlang.ui
+
+// The running window's size and pixel density. A program that has asked for either is built again when what
+// it asked for changes, so a tree made from them follows the window.
+
+// The scale the frame loop draws at, from what SDL says of a window's display.
+@sysl("sh.sysl.ui_sdl.scale_of")
+private scaleOf(display: real) -> real
+
+// What the program was last told, until it changes: the window's size, and its density.
+private var toldSize: Option[(int, int)] = None
+private var toldDensity: Option[real] = None
+
+// What `f` answers for the running window, or `none` where there is none.
+private ofWindow[T](none: T, f: Window -> T) -> T = runningWindow() match
+  Some(w) ->
+    val answer = f(w)
+    w.close()
+    answer
+  None -> none
+
+private densityNow() -> real = ofWindow(1.0, w -> scaleOf(w.displayScale()))
+
+// In the points the frame loop lays the tree out in, a part of one left over dropped.
+private sizeNow() -> (int, int) = ofWindow((0, 0), w ->
+  val k = scaleOf(w.displayScale())
+  val (across, down) = w.sizeInPixels()
+  (int(real(across) / k), int(real(down) / k)))
+
+// Ask for a build where the window's size or density is no longer what the program was told.
+private followWindow()
+  val moved = toldSize.exists(was -> was != sizeNow())
+  val rescaled = toldDensity.exists(was -> was != densityNow())
+  if moved then toldSize = None
+  if rescaled then toldDensity = None
+  if moved or rescaled then invalidate()
+
+// How many of the window's pixels a point is: 2 on a Retina display, 1 on an ordinary one, and between
+// them on some. A picture shown `w` points wide is sharp at `w * density()` pixels. A program that has
+// asked is built again when it changes, as when the window moves to another display. It is 1 with no window
+// running, and so in the first of the two builds `run` makes before the first frame.
+density() -> real
+  val k = densityNow()
+  toldDensity = Some(k)
+  k
+
+// The width and height of the window in points, for a tree fitted to it. A program that has asked is built
+// again when they change. They are 0 with no window running, and so in the first of the two builds `run`
+// makes before the first frame.
+windowSize() -> (int, int)
+  val size = sizeNow()
+  toldSize = Some(size)
+  size

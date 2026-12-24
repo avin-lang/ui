@@ -1,0 +1,57 @@
+module tests.window_size
+
+// The window's size and pixel density, on SDL's dummy video driver, which has one pixel to a point: what
+// a tree reads while it is built, and that it is built again when the window is resized and only then.
+import dev.avinlang.ui.{app, density, post, run, stop, text, windowSize}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Window")
+private class Window
+  setSize(w: int, h: int) -> bool
+
+@sysl("sh.sysl.ui_sdl.window")
+private runningWindow() -> Option[Window]
+
+// Runs a window of 200 by 120 for ten frames, resized to 300 by 180 in the fourth, and answers what
+// `read` said in each build of the tree.
+private builds[T](read: () -> T) -> Vector[T]
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var frame = 0
+  var seen: Vector[T] = []
+  val tree = () ->
+    seen = seen :+ read()
+    text("room")
+  val ground = () ->
+    frame += 1
+    if frame == 4 then assertEq(runningWindow().get.setSize(300, 180), true)
+    if frame == 10 then stop() else post(() -> ())
+    0x202020
+  assertEq(run(app("room", tree, ground, width = 200, height = 120)).isOk, true)
+  seen
+
+@test("with no window the size is nothing by nothing and the density one")
+noWindow()
+  assertEq((windowSize(), density()), ((0, 0), 1.0))
+
+@test("a tree that reads the window's size is built again when it changes")
+follows()
+  assertEq(builds(() -> windowSize()), [(0, 0), (200, 120), (300, 180)])
+  assertEq(windowSize(), (0, 0))
+
+@test("a tree that reads the density alone is not built again for a resize")
+densityAlone()
+  assertEq(builds(() -> density()), [1.0, 1.0])
+
+@test("a tree that reads both is built again once for a resize")
+followsBoth()
+  assertEq(
+    builds(() -> (windowSize(), density())),
+    [((0, 0), 1.0), ((200, 120), 1.0), ((300, 180), 1.0)],
+  )
+
+@test("a tree that reads neither is not built again for a resize")
+readsNeither()
+  assertEq(builds(() -> 0).length, 2)

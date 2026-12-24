@@ -1,0 +1,163 @@
+module tests.images
+
+// Pictures: read from a file and from bytes, laid out on the recording canvas, named in a snapshot, and
+// drawn by the window's own loop on SDL's dummy video driver, whose saved frame is read back a pixel at a
+// time. The pictures are PPM files made here: a line of text, then three bytes a pixel.
+import avin.fs
+import avin.process
+
+import dev.avinlang.ui.{
+  Fit, Image, Rect, View, app, column, image, imageFromData, imageSized, invalidate, loadImage,
+  recorder, render, row, run, saveFrame, snapshot, stop, text
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+// A saved frame, read back.
+@sysl("sh.sysl.plutovg.Surface")
+private class Surface
+  width() -> int
+  stride() -> int
+  data() -> Array[byte]
+
+@sysl("sh.sysl.plutovg.load_image")
+private loadSurface(file: string) -> Option[Surface]
+
+// A PPM file `w` by `h`, the pixel at `x`, `y` the colour `at(x, y)`.
+private ppm(w: int, h: int, at: (int, int) -> int) -> Array[byte]
+  val out = Buffer[byte]()
+  for b in s"P6\n$w $h\n255\n".utf8 do out.append(b)
+  for y in 0..<h
+    for x in 0..<w
+      val color = at(x, y)
+      out.append(byte((color >> 16) & 0xFF))
+      out.append(byte((color >> 8) & 0xFF))
+      out.append(byte(color & 0xFF))
+  out.toArray()
+
+// Every pixel of a small picture is its own colour.
+private spot(x: int, y: int) -> int = 0x102030 + x * 0x200000 + y * 0x3000 + (x + y) * 7
+
+private made(w: int, h: int) -> Image = imageFromData(ppm(w, h, spot)).get
+
+// What `v` draws in a box of 100 by 60 points on the recording canvas.
+private drawn(v: View) -> string
+  val c = recorder()
+  render(v, c, Rect(0, 0, 100, 60))
+  c.dump()
+
+// The colour at each point of the first frame of a window showing `v`, 60 by 40 on a black ground.
+private frame(v: View) -> (int, int) -> int
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val dir = fs.createTempDir("ui-images").ok.get
+  val file = s"$dir/frame.png"
+  val tree = () ->
+    saveFrame(file)
+    stop()
+    v
+  assertEq(run(app("images", tree, () -> 0, width = 60, height = 40)).isOk, true)
+  val s = loadSurface(file).get
+  assertEq(s.width(), 60)
+  val (bytes, stride) = (s.data(), s.stride())
+  assertEq(fs.removeDirAll(dir).isOk, true)
+  (x, y) ->
+    val i = y * stride + x * 4
+    int(bytes(i + 2)) << 16 | int(bytes(i + 1)) << 8 | int(bytes(i))
+
+@test("a picture is read from bytes and from a file, and anything else is None")
+reading()
+  val img = made(5, 3)
+  assertEq((img.width(), img.height()), (5, 3))
+  val dir = fs.createTempDir("ui-images").ok.get
+  val file = s"$dir/p.ppm"
+  assertEq(fs.writeBytes(file, ppm(4, 2, spot)).isOk, true)
+  val read = loadImage(file).get
+  assertEq((read.width(), read.height()), (4, 2))
+  assertEq(loadImage(s"$dir/none.png").isEmpty, true)
+  assertEq(fs.removeDirAll(dir).isOk, true)
+  assertEq(imageFromData(Array.fill(0, byte(0))).isEmpty, true)
+  assertEq(imageFromData(Array.fill(64, byte(9))).isEmpty, true)
+
+@test("a picture is laid out at its own size, or at the size asked for, as its fit says")
+layout()
+  val img = made(20, 10)
+  assertEq(drawn(column([row([image(img)])])), "image 0,0 20x10 of 20x10\n")
+  assertEq(drawn(imageSized(img, 40, 40, Fit.Stretch)), "image 0,0 100x60 of 20x10\n")
+  assertEq(drawn(imageSized(img, 40, 40, Fit.Contain)), "image 0,5 100x50 of 20x10\n")
+  assertEq(
+    drawn(imageSized(img, 40, 40)),
+    "clip 0,0 100x60\nimage -10,0 120x60 of 20x10\nunclip\n",
+  )
+  assertEq(
+    drawn(imageSized(img, 40, 40, Fit.Stretch, radius = 6)),
+    "image 0,0 100x60 of 20x10 r6\n",
+  )
+
+@test("a snapshot names a picture")
+named()
+  val dump = snapshot(image(made(20, 10)).named("page"), recorder(), Rect(0, 0, 100, 60)).dump()
+  assertEq(dump.contains("page"), true)
+  assertEq(dump.contains("image"), true)
+
+@test("the window draws a picture pixel for pixel at its own size")
+pixels()
+  val at = frame(column([row([image(made(5, 4))])]).padding(3))
+  for y in 0..<4
+    for x in 0..<5 do assertEq(at(3 + x, 3 + y), spot(x, y))
+
+@test("a picture stretched to twice its size covers four points with each pixel")
+stretched()
+  val at = frame(imageSized(made(1, 1), 60, 40, Fit.Stretch))
+  for (x, y) in [(0, 0), (59, 0), (0, 39), (59, 39), (30, 20)] do assertEq(at(x, y), spot(0, 0))
+
+@test("a closed picture is still drawn by a tree made before, and closing it again does nothing")
+closed()
+  val img = made(2, 2)
+  val v = imageSized(img, 60, 40, Fit.Stretch)
+  img.close()
+  img.close()
+  assertEq(drawn(v), "image 0,0 100x60 of 2x2\n")
+  assertEq(frame(v)(0, 0), spot(0, 0))
+
+@test("a picture is closed while the window shows it, and another takes its place")
+replaced()
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var current = made(3, 3)
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    val old = current
+    current = made(3 + builds, 3)
+    old.close()
+    if builds == 6 then stop()
+    invalidate()
+    column([text("page"), image(current)])
+  assertEq(run(app("replaced", tree, width = 60, height = 40)).isOk, true)
+  assertEq((builds, current.width()), (6, 9))
+
+// This program's memory, in megabytes.
+private resident() -> long = process.residentBytes(process.pid()).ok.get / 1000000
+
+@test("pictures made and closed in a loop leave the program's memory where it was")
+memory()
+  // 1600 by 1600 pixels, 10 megabytes of them.
+  val page = ppm(1600, 1600, (x, y) -> 0xFFFFFF)
+  val show = () ->
+    val img = imageFromData(page).get
+    val v = imageSized(img, 60, 40, Fit.Stretch)
+    img.close()
+    assertEq(drawn(v).contains("of 1600x1600"), true)
+    v.close()
+  for i in 0..<5 do show()
+  val before = resident()
+  for i in 0..<200 do show()
+  assertEq(resident() - before < 60, true)
+
+@test("a closed picture given to a view stops the program", should_trap: "`Image` is closed")
+closedGiven()
+  val img = made(2, 2)
+  assertEq(drawn(image(img)).isEmpty, false)
+  img.close()
+  _ = image(img)

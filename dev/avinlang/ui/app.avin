@@ -220,10 +220,12 @@ focusPrevious() -> unit
 
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
 // waiting for the main thread and the answers of the file dialogs that have answered, before the loop
-// decides whether to build the tree again, so what they write is built in the same frame.
+// decides whether to build the tree again, so what they write is built in the same frame, as is a change of
+// the window's size or density.
 private frameStarted(dt: real)
   handlePosted()
   _ = deliverDialogs()
+  followWindow()
 
 @sysl("sh.sysl.ui_sdl.run", blocking)
 private runLoop(a: App) -> Result[unit, string]

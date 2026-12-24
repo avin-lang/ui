@@ -17,11 +17,11 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  ui { git = "github.com/avin-lang/ui", version = "0.0.11" }
+  ui { git = "github.com/avin-lang/ui", version = "0.0.12" }
 }
 ```
 
-or with `avin add github.com/avin-lang/ui@0.0.11`. ui 0.0.11 needs avin 0.0.82 or later. It names
+or with `avin add github.com/avin-lang/ui@0.0.12`. ui 0.0.12 needs avin 0.0.82 or later. It names
 `syslui-sdl` 0.3.2 in its own `sysl-dependencies`, which brings syslui 0.3.2 and SDL3, so a program
 using it names no Sysl package itself, and is linked with SDL3.
 
@@ -281,6 +281,70 @@ sales() -> View
   val zero = note("0", 26.0, 80.0, Align.Trailing, Align.Centre)
   drawing([axes, line], 200.0, 100.0, notes = [zero], label = "Sales")
 ```
+
+## Pictures
+
+An `Image` is a picture in memory, decoded once and shown in as many trees as the program likes.
+
+| Function | |
+| --- | --- |
+| `loadImage(file)`, `imageFromData(bytes)` | The picture in a PNG, JPEG, BMP, GIF, TGA, PSD, HDR, PIC or PNM file, or in the bytes of one; `None` where there is none that can be read |
+| `width()`, `height()` | An image's size in pixels |
+| `image(img, fit = Contain, radius = 0)` | The picture at its own size, a point to a pixel |
+| `imageSized(img, w, h, fit = Cover, radius = 0)` | The picture in a box `w` by `h` points |
+| `density()` | How many of the window's pixels a point is: 2 on a Retina display |
+| `windowSize()` | The window's width and height in points |
+
+A `Fit` says how a picture goes into a rectangle of another shape: `Stretch` fills it and changes the
+proportions, `Contain` shows the whole picture and leaves a gap, `Cover` leaves none and cuts two sides.
+Under `flex()` a picture fits the room it is given.
+
+**A program that has asked for `density()` or `windowSize()` is built again when the answer changes**, so a
+tree made from them follows the window as it is resized or moved to another display. With no window
+running the answers are 1 and `(0, 0)`, which is also what the first of the two builds `run` makes before
+the first frame reads.
+
+**Close an image as soon as another takes its place.** Its pixels, four bytes each, are outside the
+collector's heap: the collector sees a small object, and gives an image nobody closed back only when it
+next runs, which may be long after the memory is wanted. A tree holds the pictures it shows, so closing one
+that is on screen is safe, and its memory goes when the tree does. A closed image given to `image` or
+`imageSized` stops the program.
+
+```avin
+import dev.avinlang.ui.{
+  Fit, Image, View, app, column, density, image, imageSized, loadImage, row, run, spacer, text,
+  windowSize
+}
+
+var shown: Option[Image] = None
+
+show(file: string)
+  val next = loadImage(file)
+  shown.foreach(old -> old.close())
+  shown = next
+
+// Pixel for pixel in the middle of the window where there is room for that, and otherwise shrunk to fit.
+screen() -> View = shown match
+  Some(img) ->
+    val (w, h) = windowSize()
+    val across = int(real(img.width()) / density())
+    val down = int(real(img.height()) / density())
+    if across > w or down > h then image(img)
+    else
+      val page = imageSized(img, across, down, Fit.Stretch)
+      column([spacer(), row([spacer(), page, spacer()]), spacer()])
+  None -> text("no picture")
+
+main(args: Vector[string]) -> int
+  if args.length > 0 then show(args(0))
+  run(app("Picture", screen)) match
+    Ok(_) -> 0
+    Err(_) -> 1
+```
+
+A picture shown at its size in pixels divided by the density is drawn pixel for pixel where the density is
+a whole number and the size comes out in whole points: on a Retina display, a picture an even number of
+pixels each way. At a density between whole numbers it is resampled.
 
 ## Signals
 
@@ -815,12 +879,15 @@ spawn(() ->
 
 ## What is not bound
 
-- Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme-picked
+- Overlays (`popover`, `modal`, `menu_bar`), tables, selection, the theme-picked
   modifiers `ground(pick)` and `outline(pick)`, `on_change` on `radio`, `radio_group`, `slider` and `tabs`,
   a field's `on_blur`, a button's `enabled` and `button_with`, the SDL events
   other than keys and the close request (the wheel, the pointer, drops), the application's own
   `on_frame`, `on_pause` and `on_resume`, the GPU device and the control socket; each is bound when
   something needs it.
+- A picture made from pixels in memory, one shown on whole device pixels at any density, and a view built for
+  the room it is given: syslui has no function for the first and no view for the others.
+- Which view has the keyboard: syslui-sdl answers `typing()` alone.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 
