@@ -1,0 +1,117 @@
+module tests
+
+// A real window loop run on SDL's dummy video driver, which shows nothing, and the events a test pushes onto
+// its queue. What is pushed during frame n is heard in frame n + 1, and the frame number comes from counting
+// the calls to the window's colour, one a frame.
+import avin.fs
+
+import dev.avinlang.ui.{saveFrame, stop}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+@sysl("sh.sysl.sdl3.MouseButton")
+private data MouseButton
+  Left
+  Middle
+  Right
+  X1
+  X2
+  Other(code: byte)
+
+@sysl("sh.sysl.sdl3.mouse_wheel_event")
+private mouseWheelEvent(windowId: long, which: long, dx: real, dy: real) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.mouse_motion_event")
+private mouseMotionEvent(
+    windowId: long,
+    which: long,
+    buttons: long,
+    x: real,
+    y: real,
+    dx: real,
+    dy: real,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.mouse_button_event")
+private mouseButtonEvent(
+    windowId: long,
+    which: long,
+    button: MouseButton,
+    down: bool,
+    clicks: int,
+    x: real,
+    y: real,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.key_event")
+private keyEvent(
+    windowId: long,
+    which: long,
+    scancode: int,
+    key: long,
+    modifiers: int,
+    down: bool,
+    again: bool,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+@sysl("sh.sysl.sdl3.key_from_scancode")
+private keyFromScancode(scancode: int) -> long
+
+private push(e: SdlEvent) = assertEq(pushEvent(e), true)
+
+// Turn the wheel by `x` steps to the right and `y` away from the user.
+wheel(x: real, y: real) = push(mouseWheelEvent(0, 0, x, y))
+
+pointAt(x: real, y: real) = push(mouseMotionEvent(0, 0, 0, x, y, 0.0, 0.0))
+
+// Press the pointer at `(x, y)`, or let it go there.
+pointer(x: real, y: real, down: bool) =
+  push(mouseButtonEvent(0, 0, MouseButton.Left, down, 1, x, y))
+
+// The key SDL names `name` going down, once more where it is held down, or coming up.
+key(name: string, down: bool = true, again: bool = false)
+  val sc = scancodeFromName(name).get
+  push(keyEvent(0, 0, sc, keyFromScancode(sc), 0, down, again))
+
+// A window colour that runs `script` with each frame's number, and stops the loop at frame `last`.
+frames(last: int, script: int -> unit) -> () -> int
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var frame = 0
+  () ->
+    frame += 1
+    script(frame)
+    if frame == last then stop()
+    0x202020
+
+// A saved frame, read back.
+@sysl("sh.sysl.plutovg.Surface")
+private class Surface
+  stride() -> int
+  data() -> Array[byte]
+
+@sysl("sh.sysl.plutovg.load_image")
+private loadSurface(file: string) -> Option[Surface]
+
+// The colours of the frame that `show` runs a window for, handed the function that saves the next frame
+// drawn: `0xRRGGBB` at `(x, y)`.
+shot(show: (() -> unit) -> unit) -> (int, int) -> int
+  val dir = fs.createTempDir("ui-frame").ok.get
+  val file = s"$dir/frame.png"
+  show(() -> saveFrame(file))
+  val s = loadSurface(file).get
+  val (bytes, stride) = (s.data(), s.stride())
+  assertEq(fs.removeDirAll(dir).isOk, true)
+  (x, y) ->
+    val i = y * stride + x * 4
+    int(bytes(i + 2)) << 16 | int(bytes(i + 1)) << 8 | int(bytes(i))

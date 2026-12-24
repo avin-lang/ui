@@ -1,0 +1,282 @@
+module tests.pixels
+
+// Pictures made from pixels in memory, shown unscaled, and views built for their room: on the recording
+// canvas, and in a window whose saved frame is read back a pixel at a time.
+import avin.c.ByteBlock
+import avin.process
+
+import dev.avinlang.ui.{
+  Fit, Image, Rect, Size, View, app, column, density, image, imageFromPixels, imageSized, intSignal,
+  nativeImage, nativeOffset, recorder, render, row, run, scroll, signal, sized, snapshot, spacer,
+  stop, text
+}
+
+import tests.{frames, shot}
+
+// The ground of a window `frames` makes.
+private val Ground = 0x202020
+
+// Every pixel of a small picture is its own colour.
+private spot(x: int, y: int) -> int = 0x102030 + x * 0x080000 + y * 0x0B00 + (x + y) * 5
+
+// `w` by `h` solid pixels, the rows `stride` bytes apart, with 0xEE in the bytes between them and `extra`
+// more at the end.
+private block(
+    w: int,
+    h: int,
+    stride: int,
+    at: (int, int) -> int = spot,
+    extra: int = 0,
+) -> ByteBlock
+  val b = ByteBlock(stride * (h - 1) + w * 4 + extra)
+  for i in 0..<b.length do b(i) = byte(0xEE)
+  for y in 0..<h
+    for x in 0..<w
+      val (i, color) = (y * stride + x * 4, at(x, y))
+      b(i) = byte(color & 0xFF)
+      b(i + 1) = byte((color >> 8) & 0xFF)
+      b(i + 2) = byte((color >> 16) & 0xFF)
+      b(i + 3) = byte(0xFF)
+  b
+
+private made(w: int, h: int, stride: int = 0) -> Image
+  val step = if stride == 0 then w * 4 else stride
+  imageFromPixels(block(w, h, step), w, h, step)
+
+// What `v` draws in a box of 100 by 60 points on the recording canvas.
+private drawn(v: View) -> string
+  val c = recorder()
+  render(v, c, Rect(0, 0, 100, 60))
+  c.dump()
+
+// The colours of a window 60 by 40 showing `tree`, in its frame `at`.
+private frame(tree: () -> View, at: int = 1) -> (int, int) -> int = shot(save ->
+  val ground = frames(at, n -> if n == at then save())
+  assertEq(run(app("pixels", tree, ground, width = 60, height = 40)).isOk, true))
+
+@test("pixels come out as they went in, at any stride, the last row without its padding")
+strides()
+  for stride in [20, 21, 24, 64]
+    val img = made(5, 4, stride)
+    assertEq((img.width(), img.height()), (5, 4))
+    val at = frame(() -> column([row([nativeImage(img)])]).padding(3))
+    for y in 0..<4
+      for x in 0..<5 do assertEq(at(3 + x, 3 + y), spot(x, y))
+    for (x, y) in [(2, 3), (3, 2), (8, 3), (3, 7)] do assertEq(at(x, y), Ground)
+
+@test("the block may be longer than the pixels, changed and closed once the picture is made")
+copied()
+  val b = block(3, 2, 12, extra = 100)
+  val img = imageFromPixels(b, 3, 2, 12)
+  for i in 0..<b.length do b(i) = byte(0)
+  b.close()
+  val at = frame(() -> nativeImage(img))
+  assertEq((at(0, 0), at(2, 1)), (spot(0, 0), spot(2, 1)))
+
+@test("a pixel's alpha has been multiplied into its colour already")
+alpha()
+  val b = ByteBlock(8)
+  for (i, v) in [(0, 0x40), (1, 0x40), (2, 0x40), (3, 0x80)] do b(i) = byte(v)
+  val at = frame(() -> nativeImage(imageFromPixels(b, 2, 1, 8)))
+  // Half of the ground and the colour as it is; and a pixel of nothing.
+  val mixed = at(0, 0) & 0xFF
+  assertEq((0x4F..0x51).contains(mixed), true)
+  assertEq(at(1, 0), Ground)
+
+@test("one picture may be a single pixel, or one row, whose stride is not used")
+smallest()
+  assertEq(made(1, 1).width(), 1)
+  assertEq(made(7, 1, 4000).height(), 1)
+
+@test(
+    "no width stops the program",
+    should_trap: "a picture is 1 to 32767 pixels each way, and this one is 0 by 4",
+)
+noWidth() = _ = imageFromPixels(ByteBlock(64), 0, 4, 16)
+
+@test("a height below zero stops the program", should_trap: "and this one is 4 by -1")
+noHeight() = _ = imageFromPixels(ByteBlock(64), 4, 0 - 1, 16)
+
+@test("a side too long stops the program", should_trap: "and this one is 32768 by 1")
+tooWide() = _ = imageFromPixels(ByteBlock(64), 32768, 1, 131072)
+
+@test(
+    "a stride shorter than a row stops the program",
+    should_trap: "a row of 4 pixels is 16 bytes, and the stride is 15",
+)
+shortStride() = _ = imageFromPixels(ByteBlock(64), 4, 4, 15)
+
+@test(
+    "a byte too few stops the program",
+    should_trap: "4 by 4 pixels with a stride of 20 need 76 bytes, and there are 75",
+)
+tooFew() = _ = imageFromPixels(ByteBlock(75), 4, 4, 20)
+
+@test(
+    "two gigabytes of pixels stop the program",
+    should_trap: "a picture of 32767 by 32767 pixels is more than 2147483647 bytes",
+)
+tooMany() = _ = imageFromPixels(ByteBlock(64), 32767, 32767, 131068)
+
+@test(
+    "an enormous stride is counted without running over",
+    should_trap: "need 4294967298 bytes, and there are 64",
+)
+hugeStride() = _ = imageFromPixels(ByteBlock(64), 1, 3, 2147483647)
+
+@test("a picture's pixels are replaced in a tree built before, and a frame is asked for")
+replaced()
+  val img = made(4, 3)
+  val v = nativeImage(img)
+  var builds = 0
+  val before = Buffer[int]()
+  val at = shot(save ->
+    val ground = frames(8, n ->
+      if n == 4
+        before.append(builds)
+        img.replacePixels(block(4, 3, 40, (x, y) -> spot(x, y) + 0x400000), 40)
+      if n == 8 then save())
+    val tree = () ->
+      builds += 1
+      v
+    assertEq(run(app("replaced", tree, ground, width = 60, height = 40)).isOk, true))
+  assertEq(builds, before(0) + 1)
+  for y in 0..<3
+    for x in 0..<4 do assertEq(at(x, y), spot(x, y) + 0x400000)
+
+@test(
+    "pixels of another size are refused by the picture's own",
+    should_trap: "4 by 3 pixels with a stride of 16 need 48 bytes, and there are 32",
+)
+replacedShort() = made(4, 3).replacePixels(ByteBlock(32), 16)
+
+@test("a closed picture is not replaced", should_trap: "`Image` is closed")
+replacedClosed()
+  val img = made(2, 2)
+  img.close()
+  img.replacePixels(block(2, 2, 8), 8)
+
+@test("a closed picture is not shown", should_trap: "`Image` is closed")
+closedShown()
+  val img = made(2, 2)
+  img.close()
+  _ = nativeImage(img)
+
+@test("a picture closed after its view is made is still drawn")
+closedAfter()
+  val img = made(2, 2)
+  val v = nativeImage(img)
+  img.close()
+  assertEq(frame(() -> v)(1, 1), spot(1, 1))
+
+@test("a closed view given to another stops the program", should_trap: "is closed")
+closedView()
+  val v = nativeImage(made(2, 2))
+  v.close()
+  _ = v.padding(1)
+
+@test("a picture larger than its room is cut, from the pixel asked for, and leaves a gap outside itself")
+offsets()
+  val img = made(12, 9)
+  val at = (x: int, y: int) -> frame(() -> nativeImage(img, x, y).frame(8, 6).padding(2))
+  val inside = at(3, 2)
+  for y in 0..<6
+    for x in 0..<8 do assertEq(inside(2 + x, 2 + y), spot(x + 3, y + 2))
+  val before = at(0 - 2, 0 - 1)
+  assertEq((before(3, 3), before(4, 2), before(4, 3)), (Ground, Ground, spot(0, 0)))
+  val after = at(10, 0)
+  assertEq((after(3, 2), after(4, 2)), (spot(11, 0), Ground))
+  val past = at(12, 0)
+  assertEq((past(2, 2), past(9, 7)), (Ground, Ground))
+
+@test("nativeOffset keeps an offset where the room is full, and at 0 where the picture fits")
+offsetKept()
+  val img = made(12, 9)
+  val room = Size(8, 6)
+  assertEq(nativeOffset(img, room, 3, 2), (3, 2))
+  assertEq(nativeOffset(img, room, 100, 100), (4, 3))
+  assertEq(nativeOffset(img, room, 0 - 5, 0 - 5), (0, 0))
+  assertEq(nativeOffset(img, Size(20, 6), 5, 5), (0, 3))
+  assertEq(nativeOffset(img, Size(0, 0), 100, 100), (12, 9))
+
+@test("the room is told once it is drawn, and again only when it changes")
+roomTold()
+  val room = signal(Size(0, 0))
+  val img = made(12, 9)
+  val wide = intSignal(8)
+  val seen = Buffer[Size]()
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    seen.append(room.read())
+    column([row([nativeImage(img, room = Some(room)).frame(wide.read(), 6)])])
+  val counts = Buffer[int]()
+  val ground = frames(12, n ->
+    if n == 5 or n == 11 then counts.append(builds)
+    if n == 6 then wide.set(10))
+  assertEq(run(app("room", tree, ground, width = 60, height = 40)).isOk, true)
+  assertEq(room.read(), Size(10, 6))
+  assertEq(seen.toVector.distinct, [Size(0, 0), Size(8, 6), Size(10, 6)])
+  // One build for the new width and one for the room it made.
+  assertEq(counts(1) - counts(0), 2)
+
+@test("a native picture is as large as its pixels, and is named in a snapshot")
+layout()
+  val img = made(20, 10)
+  val dump = snapshot(nativeImage(img).named("page"), recorder(), Rect(0, 0, 100, 60)).dump()
+  assertEq(dump.contains("page"), true)
+  assertEq(drawn(column([row([nativeImage(img)])])).contains("20x10"), true)
+
+@test("sized is handed the room layout gives it, and never one of nothing")
+sizedRoom()
+  val given = Buffer[(int, int)]()
+  val note = sized((w, h) ->
+    given.append((w, h))
+    spacer())
+  _ = drawn(note)
+  _ = drawn(note.padding(10))
+  _ = drawn(column([spacer().frame(100, 45), note.flex()]))
+  _ = drawn(note.frame(0, 0))
+  assertEq(given.toVector.distinct, [(100, 60), (80, 40), (100, 15)])
+
+@test("in a scroll sized is as tall as what it answers")
+sizedInScroll()
+  val v = scroll(column([sized((w, h) -> spacer().frame(w, 30)), text("after")]), intSignal(0), 60)
+  assertEq(drawn(v).contains("0,30"), true)
+
+@test("sized follows the window's room and shows a picture made for it")
+sizedPicture()
+  var shown: Option[Image] = None
+  val v = sized((w, h) ->
+    if shown.forall(img -> img.width() != w)
+      shown.foreach(img -> img.close())
+      shown = Some(made(w, h))
+    nativeImage(shown.get))
+  val at = frame(() -> v.padding(5), at = 3)
+  assertEq((at(5, 5), at(54, 34), at(55, 34)), (spot(0, 0), spot(49, 29), Ground))
+  assertEq(density(), 1.0)
+
+// This program's memory, in megabytes.
+private resident() -> long = process.residentBytes(process.pid()).ok.get / 1000000
+
+@test("two hundred pages made, shown, replaced and closed leave the program's memory where it was")
+memory()
+  // 1000 by 1000 pixels, 4 megabytes of them.
+  val page = ByteBlock(4000000)
+  val show = () ->
+    val img = imageFromPixels(page, 1000, 1000, 4000)
+    img.replacePixels(page, 4000)
+    val v = nativeImage(img)
+    img.close()
+    assertEq(drawn(v).isEmpty, false)
+    v.close()
+  for i in 0..<20 do show()
+  val before = resident()
+  for i in 0..<200 do show()
+  assertEq(resident() - before < 100, true)
+
+@test("an ordinary view of a picture shows pixels from memory too")
+otherViews()
+  val img = made(1, 1)
+  assertEq(frame(() -> imageSized(img, 60, 40, Fit.Stretch))(30, 20), spot(0, 0))
+  assertEq(drawn(column([row([image(img)])])), "image 0,0 1x1 of 1x1\n")

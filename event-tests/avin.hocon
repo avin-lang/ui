@@ -1,9 +1,0 @@
-package { name = "ui-event-tests", version = "0.1.0", description = "Tests of ui with the events no function of sdl3's makes: a turn of the wheel, and a key held down" }
-
-dependencies {
-  ui { path = ".." }
-}
-
-c-libraries {
-  events { sources = ["c/events.c"], include = ["c"], headers = ["events.h"] }
-}

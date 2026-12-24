@@ -61,7 +61,8 @@ private appOf(
 // `onWheel` hears the wheel and the trackpad, **before any view does**: how far the content is to move, in
 // points, `dx` to the right and `dy` down, so `dy` is below zero for what is further down a page. It is the
 // distance a `scroll` moves, a fraction of a point for a slow glide. Answering `true` says it was used, and
-// `false` passes it on to the `scroll` or the editor under the pointer.
+// `false` passes it on to the views under the pointer: a `scroll` or an editor, and then the `onWheel` of a
+// view around it, which is the one for what belongs to a single view or happens at the end of a `scroll`.
 //
 // `onFullscreen` hears the window going to full screen, `true`, and coming back, `false`, at the start of
 // the next frame, whether the user did it or `setFullscreen`.
@@ -187,9 +188,9 @@ private data SdlEventKind
 @sysl("sh.sysl.ui_sdl.key_press")
 private keyPress(scancode: int, code: long, mods: int) -> Option[Press]
 
-// How far one step of a wheel moves the content, in points: syslui-sdl's own, so that a program moves by as
-// much as a `scroll` does.
-private val WheelStep = 40.0
+// How far a turn of the wheel moves the content, in points, right and down: as far as it moves a `scroll`.
+@sysl("sh.sysl.ui_sdl.wheel_points")
+private wheelPoints(x: real, y: real) -> (real, real)
 
 // Whether the application has dealt with `e`, which syslui-sdl asks of every event before it looks at
 // it itself: a key that `onKey` takes, a turn of the wheel that `onWheel` uses, or a close that `onQuit`
@@ -209,7 +210,9 @@ private heard(
         keyRepeated = false
         taken
       None -> false
-  SdlEventKind.MouseWheel -> onWheel(0.0 - e.wheelX() * WheelStep, e.wheelY() * WheelStep)
+  SdlEventKind.MouseWheel ->
+    val (dx, dy) = wheelPoints(e.wheelX(), e.wheelY())
+    onWheel(dx, dy)
   _ -> false
 
 // Whether a view that is typed into has the keyboard: `true` while a text field or an editor is
@@ -218,6 +221,14 @@ private heard(
 // the focus the last frame was drawn with, and `false` before `run` starts and after it returns.
 @sysl("sh.sysl.ui_sdl.typing")
 typing() -> bool
+
+// The `id` of the view that has the keyboard, a control or a view given `onTap` as well as a field or an
+// editor, and 0 where none has. An `onKey` that takes Space or Enter answers `false` where this is not 0, so
+// that a focused control is still pressed by them. Like `typing()`, it is the focus the last frame was drawn
+// with, 0 before `run` starts and after it returns, and an `id` given to `focus` that no view has yet is
+// answered all the same.
+@sysl("sh.sysl.ui_sdl.focused")
+focused() -> int
 
 // Gives the keyboard to the view whose `id` is `id`, a text field, an editor, a control or a view
 // given `onTap`, made with that nonzero `id`. The request is applied once a frame, after that frame's

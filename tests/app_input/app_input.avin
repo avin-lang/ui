@@ -2,7 +2,7 @@ module tests.app_input
 
 // Plain characters and full screen, on a real window loop run on SDL's dummy video driver, which shows
 // nothing. What is pushed during frame n is heard in frame n + 1, and the frame number comes from counting
-// the calls to the window's colour, one a frame. The wheel and held keys are tested in `event-tests`.
+// the calls to the window's colour, one a frame. The wheel and held keys are tested in `tests/turns`.
 import dev.avinlang.ui.{
   Key, Press, View, app, button, codeEditor, document, focus, focusNone, fullscreen, post, run,
   setFullscreen, spacer, stop, stringSignal, text, textField

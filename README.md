@@ -22,7 +22,7 @@ dependencies {
 ```
 
 or with `avin add github.com/avin-lang/ui@0.0.12`. ui 0.0.12 needs avin 0.0.82 or later. It names
-`syslui-sdl` 0.3.2 in its own `sysl-dependencies`, which brings syslui 0.3.2 and SDL3, so a program
+`syslui-sdl` 0.3.3 in its own `sysl-dependencies`, which brings syslui 0.3.3 and SDL3, so a program
 using it names no Sysl package itself, and is linked with SDL3.
 
 ```text
@@ -211,6 +211,9 @@ rectangle, so cells that touch cover none of it. A modifier written after `onTap
 `border` goes before it. Without an `id` the view is reached by the pointer alone and is drawn as it always
 was.
 
+`onTapAt(f, id)` is `onTap` told where: `f` is handed `Some((x, y))`, in points from the view's own top left
+corner, or `None` when the keyboard did it. A link on a page is a rectangle that `f` looks the point up in.
+
 This board is played with Tab, Shift+Tab and Space, or with the pointer:
 
 ```avin
@@ -290,6 +293,11 @@ An `Image` is a picture in memory, decoded once and shown in as many trees as th
 | --- | --- |
 | `loadImage(file)`, `imageFromData(bytes)` | The picture in a PNG, JPEG, BMP, GIF, TGA, PSD, HDR, PIC or PNM file, or in the bytes of one; `None` where there is none that can be read |
 | `width()`, `height()` | An image's size in pixels |
+| `imageFromPixels(pixels, width, height, stride)` | The picture whose pixels are in memory; see below |
+| `img.replacePixels(pixels, stride)` | New pixels in the same picture, on the next frame |
+| `nativeImage(img, x = 0, y = 0, room = None)` | The picture with each pixel on one of the display's |
+| `nativeOffset(img, room, x, y)` | The nearest `(x, y)` at which `nativeImage` leaves no gap it could fill |
+| `sized((w, h) -> view)` | The view made for the room layout gives it, in points |
 | `image(img, fit = Contain, radius = 0)` | The picture at its own size, a point to a pixel |
 | `imageSized(img, w, h, fit = Cover, radius = 0)` | The picture in a box `w` by `h` points |
 | `density()` | How many of the window's pixels a point is: 2 on a Retina display |
@@ -345,6 +353,61 @@ main(args: Vector[string]) -> int
 A picture shown at its size in pixels divided by the density is drawn pixel for pixel where the density is
 a whole number and the size comes out in whole points: on a Retina display, a picture an even number of
 pixels each way. At a density between whole numbers it is resampled.
+
+### Pages a program draws itself
+
+`imageFromPixels(pixels, width, height, stride)` makes a picture of pixels in memory, a `ByteView` (or a
+`MutByteView` or `ByteBlock`) of `avin.c`, whose rows begin `stride` bytes apart. A pixel is a 32-bit
+number in the machine's own order, `0xAARRGGBB`, each colour already multiplied by the alpha: what Cairo's
+ARGB32 image surfaces hold, once flushed. The pixels are copied, so the view may be closed right after.
+Sizes that cannot be right stop the program with a message that says which. `img.replacePixels(pixels, stride)`
+puts new ones of the same width and height into a picture and asks for a frame.
+
+**`nativeImage` shows a picture with each of its pixels on one of the display's**, at any density and wherever
+layout puts it, so nothing is resampled. Draw the page at `density()` times its size in points, and it is as
+sharp as the display is. Where there is less room it shows the part beginning at the picture's pixel `(x, y)`,
+and it tells `room`, a `Signal[Size]` of the program's own, how many pixels it has:
+
+    val room = signal(Size(0, 0))
+    val (x, y) = nativeOffset(page, room.read(), left.read(), top.read())
+    nativeImage(page, x, y, Some(room)).flex()
+
+**`sized` builds a view for the room it is given**, a width and a height in points, so a page is fitted to
+its pane rather than to the window. Its function is called each time the view is drawn: keep the signals and
+pictures outside it, and draw a page there only where the page or its size has changed, as this program does.
+
+```avin
+import avin.c.ByteBlock
+
+import dev.avinlang.ui.{Image, View, app, density, imageFromPixels, nativeImage, run, sized}
+
+var shown: Option[Image] = None
+
+// A grey page `w` by `h` pixels with a line one pixel wide round it, in place of the one shown.
+draw(w: int, h: int) -> Image
+  val pixels = ByteBlock(w * h * 4)
+  for y in 0..<h
+    for x in 0..<w
+      val edge = x == 0 or y == 0 or x == w - 1 or y == h - 1
+      for i in 0..<4 do pixels((y * w + x) * 4 + i) = byte(if i == 3 or not edge then 0xFF else 0)
+  val next = imageFromPixels(pixels, w, h, w * 4)
+  pixels.close()
+  shown.foreach(old -> old.close())
+  shown = Some(next)
+  next
+
+page() -> View = sized((w, h) ->
+  val (across, down) = (int(real(w) * density()), int(real(h) * density()))
+  nativeImage(shown match
+    Some(img) if img.width() == across and img.height() == down -> img
+    _ -> draw(across, down)))
+
+main() -> int
+  val view = page().padding(20)
+  run(app("Page", () -> view, () -> 0x707880)) match
+    Ok(_) -> 0
+    Err(_) -> 1
+```
 
 ## Signals
 
@@ -545,8 +608,8 @@ the key**, as the keyboard's layout makes it:
   keyboard, until `typing()` can answer for the view it went to. With nothing typed into, nothing composes:
   a key that only starts an accent arrives as the accent, where the layout names it so.
 - **Space is a focused control's too, as Enter is.** `onKey` hears both first, and the control is pressed
-  where it answers `false`. An application that takes them, and has controls with an `id`, leaves them alone
-  while one might have the keyboard.
+  where it answers `false`. `focused()` is the `id` of the view that has the keyboard, a control as well as a
+  field, and 0 for none, so an application that takes Space answers `false` where `focused() != 0`.
 
 ### The wheel
 
@@ -554,17 +617,27 @@ the key**, as the keyboard's layout makes it:
 pointer is, **before any view does**. It is handed how far the content is to move, in points: `dx` to the
 right and `dy` down, so `dy` is below zero for what is further down a page, and `offset - dy` is where to
 scroll to. That is the distance a `scroll` moves for it, already in the direction the user has set, and a
-slow glide comes in fractions of a point. `true` means it was used, and `false` passes it on to the innermost
-`scroll` or editor under the pointer, which is what the default answers.
+slow glide comes in fractions of a point. `true` means it was used, and `false` passes it on to the views
+under the pointer, which is what the default answers.
 
-A `scroll` does not say that it is at its end. A program that goes on from there, turning a page, keeps the
-page's height and its own offset, as this one does. On a Mac a trackpad goes on turning after the fingers
-lift, so a real one waits for a pause before it turns a second page.
+`view.onWheel(f, once = false)` hears it for one view, in whole points, while the pointer is over the view.
+**The order is**: the application's `onWheel`; then the innermost `scroll`, editor or view with an `onWheel`
+under the pointer; then the ones around it, outwards. The first that uses a turn keeps it.
+
+- **Use the application's** for what the wheel does wherever the pointer is, or in place of every `scroll`:
+  a map that zooms, a wheel that is to do nothing.
+- **Use a view's** for one pane of several, and for what happens **at the end of a `scroll`**, by putting it
+  round the `scroll`. A `scroll` leaves only a turn that finds it at its end already: the glide that brought it
+  there is not passed on, however long a trackpad goes on gliding, until the wheel has rested for a third of
+  a second.
+- **`once = true` is for a step**, such as a page: after `f` has answered `true` nothing hears the wheel until
+  it has rested, so one flick turns one page. Without it `f` hears every turn, as a zoom needs.
+- An `f` that goes by `dy` answers `false` where that is 0, or a sideways glide is used up for nothing.
 
 ```avin
 import dev.avinlang.ui.{
-  IntSignal, Key, Press, View, app, fullscreen, intSignal, repeating, run, scroll, setFullscreen,
-  stop, text
+  IntSignal, Key, Press, View, app, focused, fullscreen, intSignal, repeating, run, scroll,
+  setFullscreen, stop, text
 }
 
 val Tall = 1200
@@ -577,24 +650,20 @@ page(number: int, offset: IntSignal) -> View =
 main() -> int
   val number = intSignal(1)
   val offset = intSignal(0)
-  // Move by `d` points down, or to the next page or the last from the end of this one.
+  val end = Tall - Room
+  // To the page after or before this one, and whether there is one.
+  val turn = (forward: bool) ->
+    if not forward and number.read() == 1 then false
+    else
+      number.set(number.read() + (if forward then 1 else -1))
+      offset.set(if forward then 0 else end)
+      true
+  // Down by `d` points, or to another page from the end of this one.
   val move = (d: int) ->
-    val end = Tall - Room
     val at = offset.read()
-    if d > 0 and at == end
-      number.set(number.read() + 1)
-      offset.set(0)
-    elif d < 0 and at == 0 and number.read() > 1
-      number.set(number.read() - 1)
-      offset.set(end)
+    if (d > 0 and at == end) or (d < 0 and at == 0) then _ = turn(d > 0)
     else offset.set((at + d).max(0).min(end))
-  var rest = 0.0
-  val onWheel = (dx: real, dy: real) ->
-    rest -= dy
-    val whole = int(rest)
-    rest -= real(whole)
-    if whole != 0 then move(whole)
-    true
+  val onWheel = (dx: int, dy: int) -> if dy == 0 then false else turn(dy < 0)
   val onKey = (p: Press) -> p.key match
     Key.Typed("q") ->
       stop()
@@ -602,12 +671,12 @@ main() -> int
     Key.Typed("f") ->
       if not repeating() then _ = setFullscreen(not fullscreen())
       true
-    Key.Typed(" ") ->
+    Key.Typed(" ") if focused() == 0 ->
       move(if p.shift then -Room else Room)
       true
     _ -> false
-  val tree = () -> page(number.read(), offset)
-  run(app("Pages", tree, width = 300, height = Room, onKey = onKey, onWheel = onWheel)) match
+  val tree = () -> page(number.read(), offset).onWheel(onWheel, once = true)
+  run(app("Pages", tree, width = 300, height = Room, onKey = onKey)) match
     Ok(_) -> 0
     Err(message) ->
       eprintln(message)
@@ -993,7 +1062,9 @@ spawn(() ->
 
 ## Examples
 
-`examples/` holds three programs with a window, each a package depending on this one:
+`examples/` holds four programs with a window, each a package depending on this one:
+`examples/viewer`, pages drawn pixel by pixel, zoomed, scrolled and turned, whose first comment says what to
+look at to see that they are sharp;
 `examples/counter`, a count and a button; `examples/ticker`, a count another thread drives through
 an inbox; and `examples/todo`, a list of things to do built from keyed components. `avin run
 examples/counter` opens the window; given a file name, each writes a frame to that PNG file and
@@ -1006,9 +1077,6 @@ and the tests of the frame loop ask SDL for its dummy video driver, which shows 
 `onKey`, `onWheel` and `onQuit` push SDL's own key, wheel, click and quit events onto its queue. They ask in the program,
 which SDL refuses where the environment names a driver, so run them with `SDL_VIDEO_DRIVER` unset. A test
 that prints compares what it said with `tests/expected/<name>.out`.
-
-`avin test event-tests` runs the tests of the wheel and of held keys, a package of their own: sdl3 has no
-function that makes those events, so a C source beside the tests does, and the `ui` package ships none.
 
 ## License
 

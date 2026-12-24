@@ -32,11 +32,12 @@ private val NumLock: int
 private layoutKey(scancode: int, mods: int, event: bool) -> long
 
 // The keypad's keys, which the layout gives no character: `/`, `*`, `-`, `+`, Enter, 1 to 9, 0 and the
-// point come one after another, and `=` apart, at the USB number SDL takes, which sdl3 does not name.
+// point come one after another, and `=` apart.
 @sysl("sh.sysl.sdl3.SCANCODE_KP_DIVIDE")
 private val KeypadFirst: int
 
-private val KeypadEquals = 103
+@sysl("sh.sysl.sdl3.SCANCODE_KP_EQUALS")
+private val KeypadEquals: int
 
 // What a key of the keypad types: a sign always, a digit or the point while Num Lock is on, which on a Mac's
 // keypad is always.
