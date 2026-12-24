@@ -22,7 +22,7 @@ dependencies {
 ```
 
 or with `avin add github.com/avin-lang/ui@0.0.9`. ui 0.0.9 needs avin 0.0.82 or later. It names
-`syslui-sdl` 0.2.42 in its own `sysl-dependencies`, which brings syslui 0.2.12 and SDL3, so a program
+`syslui-sdl` 0.3.1 in its own `sysl-dependencies`, which brings syslui 0.3.1 and SDL3, so a program
 using it names no Sysl package itself, and is linked with SDL3.
 
 ```text
@@ -156,18 +156,89 @@ reactive((i, t) -> text(name).padding(4).background(if i.hovered() then t.select
 
 | Function | Control |
 | --- | --- |
-| `button(label, onTap, role = Primary, variant = Filled)` | Calls `onTap` when tapped |
-| `switch(on, role)`, `checkbox(on, label, role)` | Flip a `BoolSignal` |
-| `radio(chosen, at, label, role)`, `radioGroup(labels, chosen, role, spacing = 6)` | Make an `IntSignal` hold an option's index |
+| `button(label, onTap, role = Primary, variant = Filled, id = 0)` | Calls `onTap` when tapped |
+| `switch(on, role, onChange, id)`, `checkbox(on, label, role, onChange, id)` | Flip a `BoolSignal` |
+| `radio(chosen, at, label, role, id)`, `radioGroup(labels, chosen, role, spacing = 6, id = 0)` | Make an `IntSignal` hold an option's index |
 | `slider(value, lo, hi, width, step, role, id)` | Over an `IntSignal` and `int` bounds, or a `RealSignal` and `real` bounds; a step of zero moves by one, or continuously |
 | `progress(fraction, width, role)`, `meter(value, lo, hi, width, band, target, role)` | Show a value; take no input |
-| `textField(text, id, width, hint, onEnter, onEscape)`, `textArea(text, id, width, rows, hint, onEscape)` | Edit a `StringSignal`, focused by a nonzero `id` |
+| `textField(text, id, width, hint, onEnter, onEscape, onChange)`, `textArea(text, id, width, rows, hint, onEscape, onChange)` | Edit a `StringSignal`, focused by a nonzero `id` |
 | `tabs(labels, chosen, body)` | Headers over an `IntSignal`, and the view `body` answers for the chosen index |
 
 `Role` (`Primary`, `Secondary`, `Accent`, `Success`, `Warning`, `Error`) names which of the theme's
 colours a control takes, and `Variant` (`Filled`, `Outline`, `Dashed`, `Soft`) how it wears it; both
 are [mirrors](https://avinlang.dev/spec/sysl-bindings/#mirrors) of syslui's enums. Every callback a control is given runs
 on the thread that runs the frame loop, the thread that called `run`, so none is `@threaded`.
+
+### Told of the user's changes
+
+`switch`, `checkbox`, `textField` and `textArea` take an `onChange`, called with the new value after the
+user changed it, by a tap or by keys. The signal already holds the value, so a handler may read either:
+
+```text
+checkbox(grid, "Grid", onChange = on -> save("grid", on))
+textField(query, 1, onChange = s -> search(s))
+```
+
+It is never called for a value the program sets, so a handler that sets the signal itself does not call
+itself, nor for a key that leaves the text as it was.
+
+### Controls from the keyboard
+
+A control given a nonzero `id` can have the keyboard, as a text field does. Without one it takes no keys
+and is drawn as it always was. The ids are the window's, shared with its fields and editors, so no two
+are the same.
+
+```text
+column([
+  textField(name, 1),
+  checkbox(news, "Send me news", id = 2),
+  radioGroup(["Monthly", "Yearly"], plan, id = 3),
+  button("Save", save, id = 4),
+])
+```
+
+A ring shows which control has the keyboard, and Space or Enter presses it, once however long the key is
+held. In a `radioGroup`, which is one place to the keyboard, the arrows choose, wrapping round; a `radio`
+made on its own has its own `id`, and the arrows do nothing. A tap on a control with an `id` gives it the
+keyboard. `focusNext()` and `focusPrevious()` move it from one view with an `id` to the next in the order
+they are drawn, and an application [gives them to Tab](#keys-closing-font-and-size).
+
+## Drawings and icons
+
+`path()` answers an empty `Path`, built a step at a time; `icon` shows some paths as one square glyph and
+`drawing` in a box of any proportions, for a chart or a figure. The coordinates are the box's own, y
+growing downward.
+
+| Function | |
+| --- | --- |
+| `icon(paths, size, view = 1.0, label = "")` | The paths `size` points square, in a box `view` wide |
+| `drawing(paths, width, height, scale = 1.0, fillWidth = false, notes = [], label = "")` | The paths in a box `width` by `height`, a unit taking `scale` points; with `fillWidth`, as wide as the room it is given and as tall as keeps the proportions |
+| `note(text, x, y, across = Leading, down = Leading, color = Ink)` | Text at a point of a drawing's box; `across` and `down`, each an `Align` (`Leading`, `Centre`, `Trailing`), say which part of it is on the point |
+| `moveTo(x, y)`, `lineTo(x, y)`, `quadTo(x1, y1, x, y)`, `cubicTo(x1, y1, x2, y2, x, y)` | A path's steps: to a point, a straight line, and curves through one or two control points |
+| `arc(cx, cy, r, a0, a1, ccw = false)`, `arcTo(rx, ry, rotation, large, sweep, x, y)`, `circle(cx, cy, r)` | Part of a circle by its angles in radians, part of an ellipse to a point, a whole circle |
+| `closeLine()` | A straight line back to where the line began. `close()` is every handle's own, and gives the path back |
+| `fill(paint = Ink)`, `stroke(width = 1.5, paint = Ink)`, `noStroke()` | How the path is painted; a new one is outlined in the ink and not filled |
+
+A `Paint` is `Clear`, `Ink`, the colour of the text around it, `Tone(role)`, a colour of the theme's, or
+`Solid(color)`. Lines and notes keep their size when a drawing's box is scaled, and everything is cut at
+the edge of the box, so leave a margin round what must be whole. Build a path whole before giving it to a
+view.
+
+```avin
+sales() -> View
+  val axes = path()
+  axes.moveTo(30.0, 10.0)
+  axes.lineTo(30.0, 80.0)
+  axes.lineTo(190.0, 80.0)
+  axes.stroke(1.0)
+  val line = path()
+  line.moveTo(30.0, 80.0)
+  line.lineTo(110.0, 35.0)
+  line.lineTo(190.0, 50.0)
+  line.stroke(2.0, Paint.Tone(Role.Accent))
+  val zero = note("0", 26.0, 80.0, Align.Trailing, Align.Centre)
+  drawing([axes, line], 200.0, 100.0, notes = [zero], label = "Sales")
+```
 
 ## Signals
 
@@ -272,9 +343,10 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 | --- | --- |
 | `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. The window behind the tree is the theme's `panel` colour. Nothing is opened |
 | `app(title, tree, ground, …)` | The same with a colour of the program's own behind the tree: `ground: () -> int` answers it, `0xRRGGBB`, once a frame ([below](#theme-and-appearance)) |
-| `typing()` | Whether a view has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` with no window running |
-| `focus(id)` | Gives the keyboard to the text field or editor made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
+| `typing()` | Whether a view that is typed into has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` for a button, a slider or another control, and with no window running |
+| `focus(id)` | Gives the keyboard to the text field, editor or control made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
 | `focusNone()` | Takes the keyboard from whichever view has it, applied as `focus` is, so `typing()` reads `false` afterwards |
+| `focusNext()`, `focusPrevious()` | Gives the keyboard to the next view with an `id`, or the one before, in the order the last frame drew them, wrapping round and passing over what a dialog covers. Applied as `focus` is, each call counting: after `focus(3)`, `focusNext()` is the view after 3 |
 | `run(a)` | Opens the window and runs the frame loop until the window is closed or `stop()` is called; `Err` holds SDL's sentence where the window could not be made |
 | `stop()` | Ends the loop after the frame it is in |
 | `setTitle(title)` | Retitles the running window; `false` with none |
@@ -315,6 +387,24 @@ val onKey = (p: Press) ->
   else
     false
 ```
+
+Tab does nothing of its own, since an editor types it. An application gives it to the keyboard's moves,
+answering `true` so that no view types it:
+
+```avin
+val onKey = (p: Press) ->
+  if p.key != Key.Tab then false
+  else
+    if p.shift then focusPrevious() else focusNext()
+    true
+```
+
+- **Keys typed before a focus request go to the view that had the keyboard then**, and those typed after it
+  to the new one, though all arrive in one batch of events: a name typed quickly, Tab and the next word
+  each land in their own field.
+- **`typing()` is `false` for a focused control, and for a slider that has the keyboard.** Space, Enter and
+  the arrows may still be that control's, so an application with a plain shortcut on one of those leaves it
+  alone while a control might have the keyboard.
 
 `onQuit: () -> bool` runs when the window is asked to close, by its close button or by the system's
 Quit: `true` lets it close, and `false` keeps it open, after which the application can ask the user
@@ -422,6 +512,8 @@ a line by default, and writes down every operation instead of drawing it:
 | `render(v, c, at)` | Lays `v` out in the `Rect` `at` and draws it on `c` |
 | `c.dump()` | What was drawn, one operation a line |
 | `c.point(x, y, down)`, `c.release(x, y)` | Moves the pointer, held or not, and lets it go; a press and a release in one control is a tap |
+| `c.key(p)`, `c.keyUp(k)` | Presses a key, heard at the next `render` by the view that has the keyboard, and lets it up. On a canvas that has been told of a `keyUp` before, a key pressed again with none between is one held down |
+| `c.takeFocus(id)`, `c.focusNext()`, `c.focusPrevious()`, `c.focus()` | Gives the keyboard to a view, moves it as Tab would, and answers the `id` of the view that has it, 0 for none |
 | `snapshot(v, c, at)` | A `Snapshot` of what `v` puts on screen: `len()`, `dump()`, `toJson()`, and `clickPoint(key)`, where to tap a control's name or its reference `@n`, or a `Missed` saying why there is nowhere (`Unknown`, `Duplicate`, `Covered`) |
 | `tap(v, key, at)` | Draws `v` in `at` on a new canvas and taps the control `key` names, at the centre of what of it is shown, drawing a frame while the pointer is held so a slider moves to it |
 
@@ -454,8 +546,27 @@ addsOne()
 ```
 
 `render` on a `recorder()` followed by `c.dump()` gives the drawing itself, its colours and places
-included. The recording canvas has a font of its own, so the widths it answers are not the window's, and
-it takes no keys: a test of typing runs the window's loop.
+included. The recording canvas has a font of its own, so the widths it answers are not the window's.
+
+The canvas takes keys too, and says where the keyboard is. A key is heard by the next `render`:
+
+```avin
+@test("Tab goes from the name to the button, and Enter saves")
+tabThenEnter()
+  var saved = false
+  val form = column([textField(stringSignal(""), 1), button("Save", () -> saved = true, id = 2)])
+  val c = recorder()
+  render(form, c, Screen)
+  c.takeFocus(1)
+  c.focusNext()
+  render(form, c, Screen)
+  assertEq(c.focus(), 2)
+  c.key(Press(Key.Enter, false, false, false, false))
+  render(form, c, Screen)
+  assertEq(saved, true)
+```
+
+A test of `onKey`, which is the window's, runs the window's loop.
 
 The loop runs without a display too, on SDL's dummy video driver, which draws every frame and shows none.
 The environment variable `SDL_VIDEO_DRIVER` asks for it, and `saveFrame` then writes a frame to look at:
@@ -657,7 +768,8 @@ spawn(() ->
 ## What is not bound
 
 - Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme-picked
-  modifiers `ground(pick)` and `outline(pick)`, keyboard input to a recording canvas, the SDL events
+  modifiers `ground(pick)` and `outline(pick)`, `on_change` on `radio`, `radio_group`, `slider` and `tabs`,
+  a field's `on_blur`, a button's `enabled` and `button_with`, the SDL events
   other than keys and the close request (the wheel, the pointer, drops), the application's own
   `on_frame`, `on_pause` and `on_resume`, the GPU device and the control socket; each is bound when
   something needs it.

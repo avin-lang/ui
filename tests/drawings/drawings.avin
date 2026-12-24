@@ -1,0 +1,97 @@
+module tests.drawings
+
+// Paths shown as an icon and in a drawing, as the recording canvas writes them down: where the box
+// lands, every kind of step, how each is painted, and the notes over them.
+import tests.{assertSaid, sayLines}
+
+import dev.avinlang.ui.{
+  Align, Paint, Path, Rect, Role, View, column, drawing, icon, note, path, recorder, render,
+  snapshot
+}
+
+val Screen = Rect(0, 0, 320, 200)
+
+drawn(v: View) -> string
+  val c = recorder()
+  render(v, c, Screen)
+  c.dump()
+
+line(x: real) -> Path
+  val p = path()
+  p.moveTo(0.0, 0.0)
+  p.lineTo(x, x)
+  p
+
+@test("every step and paint of a path is drawn, and a drawing's notes over it")
+drawings()
+  val p = path()
+  p.moveTo(1.0, 2.0)
+  p.lineTo(3.0, 4.0)
+  p.quadTo(5.0, 6.0, 7.0, 8.0)
+  p.cubicTo(1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
+  p.arc(10.0, 10.0, 5.0, 0.0, 1.5)
+  p.arc(10.0, 10.0, 5.0, 0.0, 1.5, ccw = true)
+  p.arcTo(4.0, 5.0, 30.0, true, false, 9.0, 9.0)
+  p.closeLine()
+  sayLines(drawn(icon([p], 24, view = 24.0)))
+  val dot = path()
+  dot.circle(12.0, 12.0, 4.0)
+  dot.fill(Paint.Solid(0x10))
+  dot.noStroke()
+  val thick = line(20.0)
+  thick.stroke(3.0, Paint.Tone(Role.Accent))
+  val unseen = line(20.0)
+  unseen.stroke(1.0, Paint.Clear)
+  val filled = line(20.0)
+  filled.fill()
+  sayLines(drawn(drawing([dot, thick, unseen, filled], 100.0, 50.0)))
+  // Notes at each part of their text, in the ink and in colours, over the paths.
+  val notes = [
+    note("ab", 50.0, 20.0),
+    note("ab", 50.0, 20.0, Align.Centre, Align.Centre),
+    note("ab", 50.0, 20.0, Align.Trailing, Align.Trailing, Paint.Tone(Role.Accent)),
+    note("no", 50.0, 20.0, color = Paint.Clear),
+  ]
+  sayLines(drawn(drawing([line(9.0)], 100.0, 50.0, scale = 2.0, notes = notes)))
+  sayLines(drawn(drawing([], 100.0, 25.0, fillWidth = true, notes = [note("é✓", 0.0, 0.0)])))
+  assertSaid("drawings")
+
+@test("a drawing or an icon with no paths, and one with no size, take their room and draw no path")
+nothingToDraw()
+  assertEq(drawn(drawing([], 100.0, 50.0)).contains("path"), false)
+  assertEq(drawn(icon([], 24)).contains("path"), false)
+  assertEq(drawn(drawing([line(9.0)], 0.0, 0.0)).contains("path"), false)
+  assertEq(drawn(icon([line(1.0)], 0)).contains("path"), false)
+  assertEq(
+    snapshot(drawing([], 100.0, 50.0, label = "Empty"), recorder(), Rect(0, 0, 100, 50)).dump(),
+    "@1 drawing \"Empty\" [0,0 100x50]\n",
+  )
+
+@test("a snapshot names an icon and a drawing by its label, with each note inside it as text")
+labels()
+  val v = column([
+    icon([line(1.0)], 20, label = "Slash"),
+    drawing([line(9.0)], 100.0, 50.0, notes = [note("Mon", 0.0, 0.0)], label = "Sales"),
+  ])
+  val said = snapshot(v, recorder(), Screen).dump()
+  assertEq(said.contains("icon \"Slash\""), true)
+  assertEq(said.contains("drawing \"Sales\""), true)
+  assertEq(said.contains("text \"Mon\""), true)
+
+@test("one path is drawn by several views, and views outlive the paths they were made from")
+pathsShared()
+  val p = line(5.0)
+  val v = column([icon([p], 10, view = 10.0), drawing([p, p], 30.0, 30.0)])
+  val before = drawn(v)
+  p.close()
+  assertEq(drawn(v), before)
+  assertEq(before.lines.toVector.filter(_.startsWith("path")).length, 3)
+
+@test("many paths made and dropped while the collector runs are each drawn whole")
+manyPaths()
+  val views = (1..200).map(i ->
+    Array.fill(64, i)
+    drawing([line(real(i))], 400.0, 400.0, notes = [note(s"n$i", 0.0, 0.0)])).toVector
+  for i in 1..200
+    val said = drawn(views(i - 1))
+    assertEq(said.contains(s"L$i,$i") and said.contains(s"'n$i'"), true)

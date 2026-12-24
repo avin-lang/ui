@@ -1,0 +1,23 @@
+path 148,88 24x24 of 24 stroke #15132911 w1.5 M1,2 L3,4 Q5,6 7,8 C1,2 3,4 5,6 R10,10 5 0 1.5 R10,10 5 0 1.5 ccw A4,5 30 1 0 9,9 Z
+clip 110,75 100x50
+path 110,75 100x100 of 100 fill #16 M16,12 R12,12 4 0 6.283185307179586 Z
+path 110,75 100x100 of 100 stroke #2795419 w3 M0,0 L20,20
+path 110,75 100x100 of 100 fill #15132911 stroke #15132911 w1.5 M0,0 L20,20
+unclip
+clip 60,50 200x100
+path 60,50 200x200 of 100 stroke #15132911 w1.5 M0,0 L9,9
+ink #15132911
+text 160,90 16x16 'ab'
+unink
+ink #15132911
+text 152,82 16x16 'ab'
+unink
+ink #2795419
+text 144,74 16x16 'ab'
+unink
+unclip
+clip 0,60 320x80
+ink #15132911
+text 0,60 16x16 'é✓'
+unink
+unclip

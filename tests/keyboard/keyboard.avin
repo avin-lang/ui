@@ -1,0 +1,269 @@
+module tests.keyboard
+
+// Controls reached from the keyboard on a recording canvas: which view with an `id` a move goes to, and
+// what Space, Enter and the arrows do to the control that has it. A press is a key going down, a frame,
+// the key coming up and a frame, as a person's is.
+import dev.avinlang.ui.{
+  Key, Press, Recorder, Rect, View, boolSignal, button, checkbox, column, intSignal, radio,
+  radioGroup, recorder, render, slider, state, stringSignal, switch, text, textArea, textField
+}
+
+val Screen = Rect(0, 0, 400, 400)
+
+val Space = Key.Typed(" ")
+
+plain(k: Key) -> Press = Press(k, false, false, false, false)
+
+press(v: View, c: Recorder, k: Key)
+  c.key(plain(k))
+  render(v, c, Screen)
+  c.keyUp(k)
+  render(v, c, Screen)
+
+// Draws `v` on a new canvas and gives the keyboard to `id`.
+focused(v: View, id: int) -> Recorder
+  val c = recorder()
+  render(v, c, Screen)
+  c.takeFocus(id)
+  render(v, c, Screen)
+  c
+
+// The ids `count` moves reach from nobody having the keyboard, forwards or back.
+moves(v: View, count: int, back: bool = false) -> Vector[int]
+  val c = recorder()
+  render(v, c, Screen)
+  (0..<count).map(_ ->
+    if back then c.focusPrevious() else c.focusNext()
+    render(v, c, Screen)
+    c.focus()).toVector
+
+// Every kind of control with an id, in an order the ids do not follow, and some without one.
+mixed() -> View =
+  column([
+    textField(stringSignal("a"), 9),
+    button("no id", () -> ()),
+    checkbox(boolSignal(false), "Check", id = 2),
+    switch(boolSignal(false)),
+    switch(boolSignal(false), id = 7),
+    radioGroup(["Red", "Green"], intSignal(0), id = 4),
+    radio(intSignal(0), 1, "One", id = 5),
+    slider(intSignal(0), 0, 10, 100, id = 6),
+    textArea(stringSignal("b"), 1, rows = 2),
+    button("Save", () -> (), id = 3),
+  ])
+
+@test("focusNext() goes through the views with an id in the order drawn, and wraps at the end")
+tabOrder()
+  assertEq(moves(mixed(), 10), [9, 2, 7, 4, 5, 6, 1, 3, 9, 2])
+
+@test("focusPrevious() goes the other way, from the last, and wraps at the start")
+backTabOrder()
+  assertEq(moves(mixed(), 10, back = true), [3, 1, 6, 5, 4, 7, 2, 9, 3, 1])
+
+@test("a tree with no id in it gives the keyboard to nobody, and one with a single id keeps it there")
+fewIds()
+  assertEq(moves(column([button("a", () -> ()), text("b")]), 2), [0, 0])
+  assertEq(moves(column([]), 1), [0])
+  assertEq(moves(button("a", () -> (), id = 8), 3), [8, 8, 8])
+
+@test("a control removed while it has the keyboard leaves its place, and the next move goes to its neighbour")
+removedWhileFocused()
+  var pressed = 0
+  val b = (id: int) -> button(s"b$id", () -> pressed += id, id = id)
+  val all = column([b(1), b(2), b(3)])
+  val fewer = column([b(1), b(3)])
+  val next = focused(all, 2)
+  press(fewer, next, Key.Enter)
+  assertEq(pressed, 0)
+  next.focusNext()
+  render(fewer, next, Screen)
+  assertEq(next.focus(), 3)
+  val previous = focused(all, 2)
+  render(fewer, previous, Screen)
+  previous.focusPrevious()
+  render(fewer, previous, Screen)
+  assertEq(previous.focus(), 1)
+  // The last one going wraps to the first, and every one going leaves nobody to move to.
+  val last = focused(all, 3)
+  val two = column([b(1), b(2)])
+  render(two, last, Screen)
+  last.focusNext()
+  render(two, last, Screen)
+  assertEq(last.focus(), 1)
+  press(two, last, Key.Enter)
+  assertEq(pressed, 1)
+
+@test("Space and Enter press a button, once each, and only the one with the keyboard")
+pressButton()
+  var said: Vector[string] = []
+  val v = column([
+    button("a", () -> said = said :+ "a", id = 1),
+    button("b", () -> said = said :+ "b", id = 2),
+    button("c", () -> said = said :+ "c"),
+  ])
+  val c = focused(v, 2)
+  press(v, c, Space)
+  press(v, c, Key.Enter)
+  assertEq(said, ["b", "b"])
+  press(v, c, Key.Typed("x"))
+  press(v, c, Key.Left)
+  assertEq(said, ["b", "b"])
+  c.takeFocus(0)
+  render(v, c, Screen)
+  press(v, c, Key.Enter)
+  assertEq(said, ["b", "b"])
+
+@test("a key held down presses a button once, and again after it comes up")
+heldKey()
+  for k in [Space, Key.Enter]
+    var count = 0
+    val v = button("a", () -> count += 1, id = 1)
+    val c = focused(v, 1)
+    c.keyUp(k)
+    for i in 0..<5
+      c.key(plain(k))
+      render(v, c, Screen)
+    assertEq(count, 1)
+    c.keyUp(k)
+    press(v, c, k)
+    assertEq(count, 2)
+    // A canvas never told of a key coming up cannot tell a repeat from a press.
+    val untold = focused(v, 1)
+    for i in 0..<5
+      untold.key(plain(k))
+      render(v, untold, Screen)
+    assertEq(count, 7)
+
+@test("Space and Enter flip a checkbox and a switch, over a signal and over a state")
+pressToggles()
+  val on = boolSignal(false)
+  val kept = state(false)
+  val v = column([
+    checkbox(on, "Check", id = 1),
+    switch(on, id = 2),
+    checkbox(kept, "Kept", id = 3),
+    switch(kept, id = 4),
+  ])
+  for id in 1..2
+    val c = focused(v, id)
+    press(v, c, Space)
+    assertEq(on.read(), true)
+    press(v, c, Key.Enter)
+    assertEq(on.read(), false)
+  for id in 3..4
+    val c = focused(v, id)
+    press(v, c, Space)
+    assertEq(kept.get(), true)
+    press(v, c, Key.Enter)
+    assertEq(kept.get(), false)
+  assertEq(on.read(), false)
+
+@test("Space and Enter choose a radio, and the arrows do not leave it")
+pressRadio()
+  for k in [Space, Key.Enter]
+    val chosen = intSignal(0)
+    val kept = state(0)
+    val v = column([
+      radio(chosen, 0, "Zero", id = 1),
+      radio(chosen, 1, "One", id = 2),
+      radio(kept, 1, "One", id = 3),
+    ])
+    val c = focused(v, 2)
+    press(v, c, k)
+    assertEq(chosen.read(), 1)
+    press(v, c, Key.Up)
+    assertEq(chosen.read(), 1)
+    c.takeFocus(3)
+    render(v, c, Screen)
+    press(v, c, k)
+    assertEq(kept.get(), 1)
+
+@test("the arrows choose in a radio group, wrapping round")
+arrowsInGroup()
+  val chosen = intSignal(0)
+  val v = radioGroup(["a", "b", "c"], chosen, id = 1)
+  val c = focused(v, 1)
+  var seen: Vector[int] = []
+  for k in [Key.Down, Key.Down, Key.Down, Key.Up]
+    press(v, c, k)
+    seen = seen :+ chosen.read()
+  assertEq(seen, [1, 2, 0, 2])
+  val kept = state(1)
+  val w = radioGroup(["a", "b", "c"], kept, id = 1)
+  press(w, focused(w, 1), Key.Down)
+  assertEq(kept.get(), 2)
+
+@test("a tap on a control with an id gives it the keyboard, and one without an id leaves nobody with it")
+tapFocuses()
+  val v = column([button("a", () -> (), id = 1), button("b", () -> ())])
+  val c = focused(v, 0)
+  c.point(5, 5, true)
+  render(v, c, Screen)
+  c.release(5, 5)
+  render(v, c, Screen)
+  assertEq(c.focus(), 1)
+
+@test("Enter in a field is the field's, and the button it moves the keyboard to is not pressed by it")
+enterMovesOn()
+  var entered = 0
+  var saved = 0
+  val c = recorder()
+  val name = stringSignal("")
+  val v = column([
+      textField(name, 1, onEnter = () ->
+        entered += 1
+        c.focusNext()),
+      button("Save", () -> saved += 1, id = 2),
+  ])
+  render(v, c, Screen)
+  c.takeFocus(1)
+  render(v, c, Screen)
+  press(v, c, Key.Typed("x"))
+  press(v, c, Key.Enter)
+  assertEq((name.read(), entered, saved, c.focus()), ("x", 1, 0, 2))
+  press(v, c, Key.Enter)
+  assertEq((entered, saved), (1, 1))
+
+@test("Tab goes from the name to the button, and Enter saves")
+tabThenEnter()
+  var saved = false
+  val form = column([textField(stringSignal(""), 1), button("Save", () -> saved = true, id = 2)])
+  val c = recorder()
+  render(form, c, Screen)
+  c.takeFocus(1)
+  c.focusNext()
+  render(form, c, Screen)
+  assertEq(c.focus(), 2)
+  c.key(plain(Key.Enter))
+  render(form, c, Screen)
+  assertEq(saved, true)
+
+@test("a control without the keyboard is drawn as one without an id, and the ring marks the one with it")
+ringOnFocus()
+  val with = column([button("a", () -> (), id = 1), checkbox(boolSignal(true), "b", id = 2)])
+  val without = column([button("a", () -> ()), checkbox(boolSignal(true), "b")])
+  val c = recorder()
+  val d = recorder()
+  render(with, c, Screen)
+  render(without, d, Screen)
+  assertEq(c.dump(), d.dump())
+  c.focusNext()
+  render(with, c, Screen)
+  render(without, d, Screen)
+  assertEq(c.dump() == d.dump(), false)
+
+@test("handlers a tree holds stay alive while the collector runs, and each is pressed as itself")
+handlersKeptAlive()
+  var total = 0
+  val views = (1..100).map(i ->
+    val held = Array.fill(8, i)
+    button(s"$i", () -> total += held(7), id = i)).toVector
+  val v = column(views)
+  val c = recorder()
+  render(v, c, Screen)
+  for i in 1..100
+    Array.fill(256, i)
+    c.takeFocus(i)
+    render(v, c, Screen)
+    press(v, c, Key.Enter)
+  assertEq(total, 5050)

@@ -1,0 +1,153 @@
+module tests.app_tab
+
+// Tab between a window's views, on a real window loop run on SDL's dummy video driver, which shows
+// nothing. `onKey` gives Tab its meaning with `focusNext()` and `focusPrevious()`. What is pushed during
+// frame n is heard in frame n + 1, and the frame number comes from counting the calls to the window's
+// colour, one a frame.
+import dev.avinlang.ui.{
+  Key, Press, View, app, boolSignal, button, checkbox, column, focus, focusNext, focusPrevious,
+  intSignal, run, slider, stop, stringSignal, textField, typing
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+@sysl("sh.sysl.sdl3.key_event")
+private keyEvent(
+    windowId: long,
+    which: long,
+    scancode: int,
+    key: long,
+    modifiers: int,
+    down: bool,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+@sysl("sh.sysl.sdl3.key_from_scancode")
+private keyFromScancode(scancode: int) -> long
+
+// SDL's left Shift, as a key event's modifiers hold it.
+val Shift = 1
+
+// The key SDL names `name` going down, or coming up.
+private key(name: string, down: bool = true, mods: int = 0)
+  val sc = scancodeFromName(name).get
+  assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), mods, down)), true)
+
+private strike(name: string, mods: int = 0)
+  key(name, mods = mods)
+  key(name, down = false, mods = mods)
+
+// Tab and Shift+Tab, as the README gives them to `onKey`.
+private tabbing(p: Press) -> bool =
+  if p.key != Key.Tab then false
+  else
+    if p.shift then focusPrevious() else focusNext()
+    true
+
+// Runs `view` in a window, calling `script` with each frame's number, until frame `last`.
+private play(view: View, last: int, script: int -> unit)
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var frame = 0
+  val ground = () ->
+    frame += 1
+    script(frame)
+    if frame == last then stop()
+    0x202020
+  val a = app("tab", () -> view, ground, width = 320, height = 300, onKey = tabbing)
+  assertEq(run(a).isOk, true)
+
+@test("Tab and Shift+Tab move between fields and controls, wrapping, and pass one without an id")
+tabMoves()
+  var said: Vector[string] = []
+  val name = stringSignal("ab")
+  val on = boolSignal(false)
+  val v = column([
+    textField(name, 1),
+    button("skipped", () -> said = said :+ "skipped"),
+    checkbox(on, "Check", id = 2),
+    button("Save", () -> said = said :+ "save", id = 3),
+  ])
+  play(v, 24, n ->
+    if n == 2 then strike("Tab")
+    if n == 4
+      strike("End")
+      strike("Backspace")
+    if n == 6 then strike("Tab")
+    if n == 8 then strike("Return")
+    if n == 10 then strike("Tab")
+    if n == 12 then strike("Return")
+    if n == 14 then strike("Tab")
+    if n == 16 then strike("Backspace")
+    if n == 18 then strike("Tab", Shift)
+    if n == 20 then strike("Return"))
+  assertEq(name.read(), "")
+  assertEq(on.read(), true)
+  assertEq(said, ["save", "save"])
+
+@test("a key held down presses the focused button once")
+heldKey()
+  var count = 0
+  play(button("Add", () -> count += 1, id = 1), 14, n ->
+    if n == 2 then focus(1)
+    if 4 <= n <= 7 then key("Return")
+    if n == 8 then key("Return", down = false)
+    if n == 10 then strike("Return"))
+  assertEq(count, 2)
+
+@test("typing() is true for a focused field and false for a focused button or slider")
+typingOnlyInFields()
+  var seen: Vector[bool] = []
+  val v = column([
+    textField(stringSignal(""), 1),
+    button("a", () -> (), id = 2),
+    slider(intSignal(0), 0, 10, 100, id = 3),
+  ])
+  play(v, 12, n ->
+    if n == 2 then focus(1)
+    if n == 5 then focusNext()
+    if n == 8 then focusNext()
+    if n == 4 or n == 7 or n == 10 then seen = seen :+ typing())
+  assertEq(seen, [true, false, false])
+
+@test("keys typed before a focus request in one batch go to the view that had the keyboard, later ones to the next")
+keysAroundMove()
+  val a = stringSignal("ab")
+  val b = stringSignal("cde")
+  play(column([textField(a, 1), textField(b, 2)]), 10, n ->
+    if n == 2 then focus(1)
+    if n == 4
+      strike("End")
+      strike("Backspace")
+      strike("Tab")
+      strike("End")
+      strike("Backspace"))
+  assertEq((a.read(), b.read()), ("a", "cd"))
+
+@test("each move counts, in order with a focus request made before it")
+movesInOrder()
+  var said: Vector[int] = []
+  val v = column((1..4).map(i -> button(s"$i", () -> said = said :+ i, id = i)).toVector)
+  play(v, 14, n ->
+    if n == 2
+      focus(2)
+      focusNext()
+    if n == 4 then strike("Return")
+    if n == 6
+      focusNext()
+      focusNext()
+    if n == 8 then strike("Return")
+    if n == 10
+      focusNext()
+      focus(4)
+    if n == 12 then strike("Return"))
+  assertEq(said, [3, 1, 4])

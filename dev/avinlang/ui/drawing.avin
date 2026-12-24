@@ -1,0 +1,109 @@
+module dev.avinlang.ui
+
+// Lines and shapes: a path is built a step at a time, and `icon` shows some of them as one square
+// glyph, `drawing` in a box of any proportions with text at points of it, for a chart or a figure.
+
+// What a path is filled or outlined with, and a note written in.
+@sysl("sh.sysl.ui.Paint")
+data Paint
+  // Not painted at all.
+  Clear
+  // The colour text is drawn in there: the theme's `ink`, or what a `foreground` or a button gives it.
+  Ink
+  // A colour of the theme's: `Paint.Tone(Role.Accent)`.
+  Tone(role: Role)
+  // The colour `0xRRGGBB`, whatever the theme: `Paint.Solid(0xC03030)`.
+  Solid(color: int)
+
+// A shape and how it is painted. Its coordinates are those of the box it is shown in, y growing
+// downward, and a new one is outlined in the ink, 1.5 points wide, and not filled. It is made whole and
+// then given to `icon` or `drawing`:
+//
+//     val roof = path()
+//     roof.moveTo(2.0, 12.0)
+//     roof.lineTo(12.0, 3.0)
+//     roof.lineTo(22.0, 12.0)
+//     icon([roof], 18, view = 24.0, label = "Home")
+@sysl("sh.sysl.ui.Path")
+class Path
+  // Start a new line at a point, drawing nothing to it.
+  moveTo(x: real, y: real)
+  // A straight line to `(x, y)`.
+  lineTo(x: real, y: real)
+  // A curve to `(x, y)`, pulled toward the one point `(x1, y1)`.
+  quadTo(x1: real, y1: real, x: real, y: real)
+  // A curve to `(x, y)`, leaving toward `(x1, y1)` and arriving from `(x2, y2)`.
+  cubicTo(x1: real, y1: real, x2: real, y2: real, x: real, y: real)
+  // Part of a circle about `(cx, cy)`, from the angle `a0` to `a1` in radians, clockwise on the screen,
+  // or the other way round with `ccw`. A line joins it to where the path was.
+  arc(cx: real, cy: real, r: real, a0: real, a1: real, ccw: bool = false)
+  // Part of an ellipse to `(x, y)`, in the terms of an SVG path's `A`, the rotation in degrees.
+  arcTo(rx: real, ry: real, rotation: real, large: bool, sweep: bool, x: real, y: real)
+  // A straight line back to where this line began, joined to it. (`close()` is every handle's own: it
+  // gives the path back.)
+  @sysl("close")
+  closeLine() -> unit
+  // A whole circle about `(cx, cy)`.
+  circle(cx: real, cy: real, r: real)
+  // Fill the inside with `paint`.
+  fill(paint: Paint = Paint.Ink)
+  // Outline it `width` points wide, whatever size the box is shown at.
+  stroke(width: real = 1.5, paint: Paint = Paint.Ink)
+  // Leave it without an outline: with `fill()`, a solid shape.
+  noStroke() -> unit
+
+// An empty path.
+@sysl("sh.sysl.ui.path")
+path() -> Path
+
+// Which part of a note is at its point: where it starts, its middle or where it ends.
+@sysl("sh.sysl.ui.Align")
+data Align
+  Leading
+  Centre
+  Trailing
+
+// Text at the point `(x, y)` of a drawing's box, made by `note`.
+@sysl("sh.sysl.ui.Note")
+data Note(text: string, x: real, y: real, across: Align, down: Align, color: Paint)
+
+// Text for a `drawing`, its top left corner at `(x, y)`, or the part of it `across` and `down` name. The
+// label under a chart's tick is `note("Mon", x, bottom, across = Align.Centre)`, and the number left of
+// one is `note("10", left, y, Align.Trailing, Align.Centre)`.
+note(
+    text: string,
+    x: real,
+    y: real,
+    across: Align = Align.Leading,
+    down: Align = Align.Leading,
+    color: Paint = Paint.Ink,
+) -> Note = Note(text, x, y, across, down, color)
+
+// The paths as one glyph `size` points square, in a box `view` wide in the paths' own coordinates;
+// `label` is what a snapshot calls it. It takes the colour of the text around it:
+// `icon([roof], 18, view = 24.0, label = "Home")`.
+@sysl("sh.sysl.ui.icon")
+icon(paths: Vector[Path], size: int, view: real = 1.0, label: string = "") -> View
+
+// The paths, the later over the earlier, and `notes` over them, in a box `width` by `height` in the
+// paths' own coordinates. A unit is `scale` points; with `fillWidth` the drawing is instead as wide as
+// the room it is given, as tall as keeps the box's proportions, and `scale` is not used. Lines and text
+// keep their size however the box is scaled, and everything is cut at its edge. `label` is what a
+// snapshot calls it, with each note inside it as text:
+//
+//     val line = path()
+//     line.moveTo(30.0, 80.0)
+//     line.lineTo(110.0, 35.0)
+//     line.lineTo(190.0, 50.0)
+//     line.stroke(2.0, Paint.Tone(Role.Accent))
+//     drawing([line], 200.0, 100.0, notes = [note("0", 26.0, 72.0, Align.Trailing)], label = "Sales")
+@sysl("sh.sysl.ui.drawing")
+drawing(
+    paths: Vector[Path],
+    width: real,
+    height: real,
+    scale: real = 1.0,
+    fillWidth: bool = false,
+    notes: Vector[Note] = [],
+    label: string = "",
+) -> View

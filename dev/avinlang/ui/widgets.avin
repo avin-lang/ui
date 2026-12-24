@@ -2,30 +2,64 @@ module dev.avinlang.ui
 
 // syslui's controls. Each one that holds a value reads and writes a signal of the application's;
 // each one that acts calls an Avin function when it is tapped.
+//
+// A control given an `id` other than zero can have the keyboard, as a text field does: `focus(id)`,
+// `focusNext()`, `focusPrevious()` and a tap give it, a ring shows which control has it, and Space or
+// Enter presses that one, once however long the key is held. The ids are the window's, so no two of its
+// controls, fields and editors share one. A control without an `id` takes no keys.
+//
+// `onChange` hears the new value after the user changed it, by a tap or a key, when the signal already
+// holds it. A value the program sets is not the user's, so `onChange` is not called for it, nor for
+// one `onChange` itself sets.
 
-// A labelled control that calls `onTap` when it is tapped.
-@sysl("sh.sysl.ui.button")
-button(label: string, onTap: () -> unit, role: Role = Primary, variant: Variant = Filled) -> View
+// A labelled control that calls `onTap` when it is tapped, or pressed from the keyboard where it has an
+// `id`: `button("Save", save, id = 4)`.
+@sysl("sh.sysl.ui.button", named)
+button(
+    label: string,
+    onTap: () -> unit,
+    role: Role = Primary,
+    variant: Variant = Filled,
+    id: int = 0,
+) -> View
 
-// A switch over `on`.
-@sysl("sh.sysl.ui.switch")
-switch(on: BoolSignal, role: Role = Primary) -> View
+// A switch over `on`. `onChange` hears each value the user gives it:
+// `switch(wifi, onChange = on -> radioPower(on))`.
+@sysl("sh.sysl.ui.switch", named)
+switch(
+    on: BoolSignal,
+    role: Role = Primary,
+    onChange: (bool) -> unit = b -> (),
+    id: int = 0,
+) -> View
 
-// A box and its label over `on`; tapping either flips it.
-@sysl("sh.sysl.ui.checkbox")
-checkbox(on: BoolSignal, label: string, role: Role = Primary) -> View
+// A box and its label over `on`; tapping either flips it. `onChange` hears each value the user gives
+// it: `checkbox(grid, "Grid", onChange = on -> save("grid", on))`.
+@sysl("sh.sysl.ui.checkbox", named)
+checkbox(
+    on: BoolSignal,
+    label: string,
+    role: Role = Primary,
+    onChange: (bool) -> unit = b -> (),
+    id: int = 0,
+) -> View
 
-// One option of a group over `chosen`: tapping it makes `chosen` hold `at`.
-@sysl("sh.sysl.ui.radio")
-radio(chosen: IntSignal, at: int, label: string, role: Role = Primary) -> View
+// One option of a group over `chosen`: tapping it makes `chosen` hold `at`. Each option made this way
+// has an `id` of its own, `radio(plan, 0, "Monthly", id = 5)`, and the arrows do not move between them;
+// `radioGroup` is one place to the keyboard.
+@sysl("sh.sysl.ui.radio", named)
+radio(chosen: IntSignal, at: int, label: string, role: Role = Primary, id: int = 0) -> View
 
-// A column of options over `chosen`, one for each label, by index.
-@sysl("sh.sysl.ui.radio_group")
+// A column of options over `chosen`, one for each label, by index. Given an `id`, the whole group is one
+// place to the keyboard, and the arrows choose, wrapping round:
+// `radioGroup(["Monthly", "Yearly"], plan, id = 3)`.
+@sysl("sh.sysl.ui.radio_group", named)
 radioGroup(
     labels: Vector[string],
     chosen: IntSignal,
     role: Role = Primary,
     spacing: int = 6,
+    id: int = 0,
 ) -> View
 
 // A slider over the whole numbers from `lo` to `hi`, inclusive, `width` wide, in multiples of
@@ -73,8 +107,9 @@ meter(
 ) -> View
 
 // One line of editable text over `text`, focused by its `id`, which is not zero. `onEnter` runs on
-// Enter and `onEscape` on Escape.
-@sysl("sh.sysl.ui.text_field")
+// Enter and `onEscape` on Escape. `onChange` hears the whole text after each edit of the user's, typed,
+// pasted, cut or undone: `textField(query, 1, onChange = s -> search(s))`.
+@sysl("sh.sysl.ui.text_field", named)
 textField(
     text: StringSignal,
     id: int,
@@ -82,10 +117,12 @@ textField(
     hint: string = "",
     onEnter: () -> unit = () -> (),
     onEscape: () -> unit = () -> (),
+    onChange: (string) -> unit = s -> (),
 ) -> View
 
-// Several lines of editable text over `text`, `rows` tall; Enter is a new line.
-@sysl("sh.sysl.ui.text_area")
+// Several lines of editable text over `text`, `rows` tall; Enter is a new line. `onChange` hears the
+// whole text after each edit of the user's: `textArea(note, 2, onChange = s -> unsaved.set(true))`.
+@sysl("sh.sysl.ui.text_area", named)
 textArea(
     text: StringSignal,
     id: int,
@@ -93,6 +130,7 @@ textArea(
     rows: int = 5,
     hint: string = "",
     onEscape: () -> unit = () -> (),
+    onChange: (string) -> unit = s -> (),
 ) -> View
 
 // A row of tab headers over `chosen`, and below them the view `body` answers for the chosen index.

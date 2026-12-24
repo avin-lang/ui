@@ -170,31 +170,44 @@ private enter(n: Node, body: () -> View) -> View
 // The controls over states: each takes the state's signal, `State.signal(s)`, so the control's
 // writes are the state's value and a `set` of the state is what the control shows.
 
-// A switch over `on`.
-switch(on: State[bool], role: Role = Primary) -> View = switch(State.signal(on), role)
+// A switch over `on`. `onChange` hears each value the user gives it, and not one the program sets:
+// `switch(wifi, onChange = on -> radioPower(on))`.
+switch(
+    on: State[bool],
+    role: Role = Primary,
+    onChange: (bool) -> unit = b -> (),
+    id: int = 0,
+) -> View = switch(State.signal(on), role, onChange, id)
 
-// A box and its label over `on`.
+// A box and its label over `on`. `onChange` hears each value the user gives it, and not one the program
+// sets: `checkbox(grid, "Grid", onChange = on -> save("grid", on))`.
 checkbox(
     on: State[bool],
     label: string,
     role: Role = Primary,
-) -> View = checkbox(State.signal(on), label, role)
+    onChange: (bool) -> unit = b -> (),
+    id: int = 0,
+) -> View = checkbox(State.signal(on), label, role, onChange, id)
 
-// One option of a group over `chosen`: tapping it makes `chosen` hold `at`.
+// One option of a group over `chosen`: tapping it makes `chosen` hold `at`. A nonzero `id` lets the
+// keyboard reach it.
 radio(
     chosen: State[int],
     at: int,
     label: string,
     role: Role = Primary,
-) -> View = radio(State.signal(chosen), at, label, role)
+    id: int = 0,
+) -> View = radio(State.signal(chosen), at, label, role, id)
 
-// A column of options over `chosen`, one for each label, by index.
+// A column of options over `chosen`, one for each label, by index. Given a nonzero `id`, it is one place
+// to the keyboard, and the arrows choose.
 radioGroup(
     labels: Vector[string],
     chosen: State[int],
     role: Role = Primary,
     spacing: int = 6,
-) -> View = radioGroup(labels, State.signal(chosen), role, spacing)
+    id: int = 0,
+) -> View = radioGroup(labels, State.signal(chosen), role, spacing, id)
 
 // A slider over the whole numbers from `lo` to `hi` over `value`.
 slider(
@@ -218,7 +231,8 @@ slider(
     id: int = 0,
 ) -> View = slider(State.signal(value), lo, hi, width, step, role, id)
 
-// One line of editable text over `text`, focused by its nonzero `id`.
+// One line of editable text over `text`, focused by its nonzero `id`. `onChange` hears the whole text
+// after each edit of the user's: `textField(query, 1, onChange = s -> search(s))`.
 textField(
     text: State[string],
     id: int,
@@ -226,9 +240,11 @@ textField(
     hint: string = "",
     onEnter: () -> unit = () -> (),
     onEscape: () -> unit = () -> (),
-) -> View = textField(State.signal(text), id, width, hint, onEnter, onEscape)
+    onChange: (string) -> unit = s -> (),
+) -> View = textField(State.signal(text), id, width, hint, onEnter, onEscape, onChange)
 
-// Several lines of editable text over `text`, `rows` tall.
+// Several lines of editable text over `text`, `rows` tall. `onChange` hears the whole text after each
+// edit of the user's.
 textArea(
     text: State[string],
     id: int,
@@ -236,7 +252,8 @@ textArea(
     rows: int = 5,
     hint: string = "",
     onEscape: () -> unit = () -> (),
-) -> View = textArea(State.signal(text), id, width, rows, hint, onEscape)
+    onChange: (string) -> unit = s -> (),
+) -> View = textArea(State.signal(text), id, width, rows, hint, onEscape, onChange)
 
 // Tab headers over `chosen`, and below them the view `body` answers for the chosen index.
 tabs(

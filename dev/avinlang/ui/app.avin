@@ -170,16 +170,18 @@ private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e
       None -> false
   _ -> false
 
-// Whether a view has the keyboard: `true` while a text field or an editor is focused, so a plain key
-// reaching `onKey` is about to be typed into it. It is the focus the last frame was drawn with, and
-// `false` before `run` starts and after it returns.
+// Whether a view that is typed into has the keyboard: `true` while a text field or an editor is
+// focused, so a plain key reaching `onKey` is about to be typed into it, and `false` while a button, a
+// slider or another control is, though Space, Enter and the arrows may still be that control's. It is
+// the focus the last frame was drawn with, and `false` before `run` starts and after it returns.
 @sysl("sh.sysl.ui_sdl.typing")
 typing() -> bool
 
-// Gives the keyboard to the view whose `id` is `id`, a text field or an editor made with that nonzero
-// `id`. The request is applied once a frame, after that frame's events and before it is drawn, and
+// Gives the keyboard to the view whose `id` is `id`, a text field, an editor or a control made with that
+// nonzero `id`. The request is applied once a frame, after that frame's events and before it is drawn, and
 // the view that had the keyboard is told it lost it. Two requests in one frame leave the last, a tap
-// in the same frame beats the request, and a call from `onKey` takes effect in the frame that heard the
+// in the same frame beats the request, a key typed before the request goes to the view that had the
+// keyboard then, and a call from `onKey` takes effect in the frame that heard the
 // key, while one from the window's colour or another callback made while drawing takes effect a
 // frame later. An `id` no view has yet holds the focus all the same: the old
 // view loses the keyboard, `typing()` reads `true`, and the view with that `id` takes the keyboard on
@@ -191,6 +193,27 @@ focus(id: int) -> unit
 // reads `false` afterwards. The window's own focus is not touched.
 @sysl("sh.sysl.ui_sdl.focus_none")
 focusNone() -> unit
+
+// Gives the keyboard to the next view that can have it: the fields, editors and controls with an `id`,
+// in the order the last frame drew them, wrapping round at the end; with none having it, to the first.
+// What a dialog covers is passed over, and the view is scrolled into sight. Tab does nothing until
+// `onKey` gives it this meaning:
+//
+//     p -> if p.key != Key.Tab then false
+//       else
+//         if p.shift then focusPrevious() else focusNext()
+//         true
+//
+// Every call counts, in the order it was made with any `focus(id)`: two before a frame move twice, and
+// after `focus(3)` it is the view after 3. It is applied as `focus` is, and a call made before the first
+// frame waits until that has been drawn.
+@sysl("sh.sysl.ui_sdl.focus_next")
+focusNext() -> unit
+
+// Gives the keyboard to the view before, as `focusNext` does to the one after; with none having it, to
+// the last.
+@sysl("sh.sysl.ui_sdl.focus_previous")
+focusPrevious() -> unit
 
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
 // waiting for the main thread and the answers of the file dialogs that have answered, before the loop

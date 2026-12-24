@@ -2,7 +2,8 @@ module dev.avinlang.ui
 
 // Drawing a tree with no window: syslui's recording canvas, which lays a tree out against a fixed
 // font and writes down what it drew, and the snapshot that names what is on screen and where to tap
-// it. This is how a program checks its interface without a display.
+// it. It takes keys too, so a test can type, press a control and see where the keyboard goes. This is
+// how a program checks its interface without a display.
 
 // A rectangle, in points.
 @sysl("sh.sysl.ui.Rect")
@@ -16,6 +17,23 @@ class Recorder
   point(x: int, y: int, down: bool = false)
   // Let the pointer go at `(x, y)`: a press and a release at one place is a tap.
   release(x: int, y: int)
+  // Press a key. The view that has the keyboard hears it when the tree is next drawn by `render`, which
+  // uses it up: `c.key(Press(Key.Enter, false, false, false, false))`, then `render(v, c, at)`.
+  key(p: Press)
+  // Say that a key came up; Space is `Key.Typed(" ")`. A key pressed again with no `keyUp` between is one
+  // held down, and presses a control once, on a canvas that has been told of a key coming up before; one
+  // that never has takes each `key` as a press.
+  keyUp(k: Key)
+  // Give the keyboard to the view whose `id` is `id`, and to none for 0.
+  takeFocus(id: int)
+  // The `id` of the view that has the keyboard, or 0 where none has.
+  focus() -> int
+  // Move the keyboard to the next view with an `id`, in the order the last `render` drew them, wrapping
+  // round at the end; with none having it, to the first. This is a test's Tab: `c.focusNext()`, then
+  // `render(v, c, at)`, then `c.focus()`.
+  focusNext() -> unit
+  // Move the keyboard to the view before; with none having it, to the last.
+  focusPrevious() -> unit
   // What was drawn, one operation a line.
   dump() -> string
 

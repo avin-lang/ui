@@ -1,0 +1,138 @@
+module tests.on_change
+
+// `onChange` hears what the user changed, by a tap or by keys, when the signal already holds the new
+// value, and never a value the program set.
+import dev.avinlang.ui.{
+  Key, Press, Recorder, Rect, View, boolSignal, checkbox, column, recorder, render, state,
+  stringSignal, switch, tap, textArea, textField
+}
+
+val Screen = Rect(0, 0, 400, 300)
+
+press(v: View, c: Recorder, k: Key)
+  c.key(Press(k, false, false, false, false))
+  render(v, c, Screen)
+  c.keyUp(k)
+  render(v, c, Screen)
+
+focused(v: View, id: int) -> Recorder
+  val c = recorder()
+  render(v, c, Screen)
+  c.takeFocus(id)
+  render(v, c, Screen)
+  c
+
+@test("a tap and a key on a checkbox and a switch call onChange with the value the signal then holds")
+toggles()
+  val on = boolSignal(false)
+  var heard: Vector[(bool, bool)] = []
+  val hear = (b: bool) -> heard = heard :+ (b, on.read())
+  for v in [
+    checkbox(on, "Check", onChange = hear, id = 1).named("it"),
+    switch(on, onChange = hear, id = 1).named("it"),
+  ]
+    heard = []
+    assertEq(tap(v, "it", Screen).isOk, true)
+    press(v, focused(v, 1), Key.Enter)
+    assertEq(heard, [(true, true), (false, false)])
+
+@test("a value the program sets is not told to a toggle's onChange, nor one the handler sets")
+togglesSetByProgram()
+  val on = state(false)
+  var calls = 0
+  val v = column([
+    checkbox(on, "Check", onChange = _ -> calls += 1),
+    switch(on, onChange = _ -> calls += 1),
+  ])
+  val c = recorder()
+  render(v, c, Screen)
+  on.set(true)
+  render(v, c, Screen)
+  on.set(false)
+  render(v, c, Screen)
+  assertEq(calls, 0)
+  // A handler refusing the change puts the old value back, and hears nothing of it.
+  val refused = checkbox(on, "Check", onChange = _ ->
+    calls += 1
+    on.set(false)).named("no")
+  assertEq(tap(refused, "no", Screen).isOk, true)
+  assertEq((calls, on.get()), (1, false))
+
+@test("each edit of a field calls onChange with the whole text, Unicode included")
+fieldEdits()
+  val name = stringSignal("né")
+  var heard: Vector[string] = []
+  val v = textField(name, 1, onChange = s ->
+    assertEq(s, name.read())
+    heard = heard :+ s)
+  val c = focused(v, 1)
+  press(v, c, Key.End)
+  press(v, c, Key.Typed("✓"))
+  press(v, c, Key.Backspace)
+  press(v, c, Key.Backspace)
+  assertEq(heard, ["né✓", "né", "n"])
+
+@test("keys that change nothing, and a text the program sets, do not call a field's onChange")
+fieldUnchanged()
+  val name = state("ab")
+  var calls = 0
+  val v = textField(name, 1, onChange = _ -> calls += 1)
+  val c = focused(v, 1)
+  press(v, c, Key.Home)
+  press(v, c, Key.Backspace)
+  press(v, c, Key.Right)
+  press(v, c, Key.Enter)
+  press(v, c, Key.Escape)
+  name.set("other")
+  render(v, c, Screen)
+  render(v, c, Screen)
+  assertEq((calls, name.get()), (0, "other"))
+
+@test("a field's handler may set the text itself, and is not called for that")
+fieldHandlerSets()
+  val name = state("")
+  var calls = 0
+  val v = textField(name, 1, onChange = s ->
+    calls += 1
+    name.set(s.toUpper))
+  val c = focused(v, 1)
+  press(v, c, Key.Typed("a"))
+  press(v, c, Key.Typed("b"))
+  assertEq((calls, name.get()), (2, "AB"))
+
+@test("a text area's onChange hears a new line, over a signal and over a state")
+areaEdits()
+  val note = stringSignal("a")
+  val kept = state("b")
+  var heard: Vector[string] = []
+  val hear = (s: string) -> heard = heard :+ s
+  val v = column([textArea(note, 1, onChange = hear), textArea(kept, 2, onChange = hear)])
+  val c = focused(v, 1)
+  press(v, c, Key.End)
+  press(v, c, Key.Enter)
+  c.takeFocus(2)
+  render(v, c, Screen)
+  press(v, c, Key.End)
+  press(v, c, Key.Typed("!"))
+  assertEq(heard, ["a\n", "b!"])
+  note.set("set")
+  kept.set("set")
+  render(v, c, Screen)
+  assertEq(heard.length, 2)
+
+@test("onChange handlers a tree holds stay alive while the collector runs")
+handlersKeptAlive()
+  val on = boolSignal(false)
+  var total = 0
+  val views = (1..50).map(i ->
+    val held = Array.fill(8, i)
+    checkbox(on, s"$i", onChange = _ -> total += held(7), id = i)).toVector
+  val v = column(views)
+  val c = recorder()
+  render(v, c, Screen)
+  for i in 1..50
+    Array.fill(256, i)
+    c.takeFocus(i)
+    render(v, c, Screen)
+    press(v, c, Key.Typed(" "))
+  assertEq(total, 1275)
