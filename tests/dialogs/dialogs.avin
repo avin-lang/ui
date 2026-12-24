@@ -9,7 +9,7 @@ import tests.{assertSaid, say}
 
 import dev.avinlang.ui.{
   app, Cancelled, Chosen, DialogResult, dialogsWaiting, Failed, FileFilter, openFile, openFolder,
-  post, run, saveFile, stop, text
+  post, redraw, run, saveFile, stop, text
 }
 
 @sysl("sh.sysl.sdl3.set_hint")
@@ -281,6 +281,7 @@ frameDelivery()
   var frames = 0
   val ground: () -> int = () ->
     frames += 1
+    redraw()
     if frames == 1
       say(s"asked in frame 1 with ${dialogsWaiting()} waiting")
       saveFile(

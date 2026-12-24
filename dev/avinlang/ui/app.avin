@@ -2,9 +2,10 @@ module dev.avinlang.ui
 
 // syslui-sdl's application: a window, the frame loop and the events. The window and its loop run on
 // the main thread, and call back on that thread only; the loop runs the work other threads hand it
-// (`posted.avin`) at the start of every frame.
+// (`posted.avin`) at the start of every frame. With nothing to do and nothing to show it draws no
+// frame: it sleeps until something happens (`frameStarted`).
 
-import avin.threads.{isMainThread, isPinnedToMain}
+import avin.threads.{Atomic, isMainThread, isPinnedToMain}
 
 // A window and what it shows, ready to `run`.
 @sysl("sh.sysl.ui_sdl.App")
@@ -32,7 +33,8 @@ private appOf(
 //
 // `ground` is asked once a frame, and is the program's own: a fixed colour stays as it is while the
 // text on it follows the theme, so a dark one is unreadable under a light theme. Leave `ground` out
-// for one that follows the theme, or fix `theme` along with it.
+// for one that follows the theme, or fix `theme` along with it. A window where nothing happens draws
+// no frames, so a `ground` that changes with time calls `redraw()` for as long as it is changing.
 //
 // `onKey` hears every key that reaches the window as a `Press`, **before the focused view does**:
 // answering `true` keeps the key from the view, `false` passes it on. Keys that are text arrive as
@@ -187,14 +189,19 @@ typing() -> bool
 // key, while one from the window's colour or another callback made while drawing takes effect a
 // frame later. An `id` no view has yet holds the focus all the same: the old
 // view loses the keyboard, `typing()` reads `true`, and the view with that `id` takes the keyboard on
-// the first frame it is drawn.
+// the first frame it is drawn. Called on another thread, it is posted: the request is made at the start
+// of the next frame.
+focus(id: int) = onMain(() -> focusHere(id))
+
 @sysl("sh.sysl.ui_sdl.focus")
-focus(id: int) -> unit
+private focusHere(id: int) -> unit
 
 // Takes the keyboard from whichever view has it, with the same timing as `focus`, so that `typing()`
 // reads `false` afterwards. The window's own focus is not touched.
+focusNone() = onMain(() -> focusNoneHere())
+
 @sysl("sh.sysl.ui_sdl.focus_none")
-focusNone() -> unit
+private focusNoneHere() -> unit
 
 // Gives the keyboard to the next view that can have it: the fields, editors, controls and views given
 // `onTap` with an `id`, in the order the last frame drew them, wrapping round at the end; with none
@@ -210,20 +217,34 @@ focusNone() -> unit
 // Every call counts, in the order it was made with any `focus(id)`: two before a frame move twice, and
 // after `focus(3)` it is the view after 3. It is applied as `focus` is, and a call made before the first
 // frame waits until that has been drawn.
+focusNext() = onMain(() -> focusNextHere())
+
 @sysl("sh.sysl.ui_sdl.focus_next")
-focusNext() -> unit
+private focusNextHere() -> unit
 
 // Gives the keyboard to the view before, as `focusNext` does to the one after; with none having it, to
 // the last.
+focusPrevious() = onMain(() -> focusPreviousHere())
+
 @sysl("sh.sysl.ui_sdl.focus_previous")
-focusPrevious() -> unit
+private focusPreviousHere() -> unit
 
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
 // waiting for the main thread and the answers of the file dialogs that have answered, before the loop
 // decides whether to build the tree again, so what they write is built in the same frame.
+//
+// It then lets the loop rest: once a frame has been drawn that nothing led to and that leaves nothing
+// for the next, the loop sleeps until there is an event, a `wake()`, or a change of the interface's own
+// that is due, an ease or a tooltip. Nothing wakes it for a thread pinned to the main thread that
+// becomes ready, so while there is such a thread the loop draws every frame, and runs it in the next.
 private frameStarted(dt: real)
   handlePosted()
   _ = deliverDialogs()
+  if not anyPinned() then rest()
+
+// Lets the loop sleep after the frame being made, said again for every frame.
+@sysl("sh.sysl.ui_sdl.rest")
+private rest()
 
 @sysl("sh.sysl.ui_sdl.run", blocking)
 private runLoop(a: App) -> Result[unit, string]
@@ -239,20 +260,63 @@ run(a: App) -> Result[unit, string]
     fail("a window runs on the main thread, and `run` was called on another")
   if isPinnedToMain()
     fail("a window runs in the main thread's own code, which runs the threads pinned to it, and `run` was called on a pinned thread")
+  _ = loops.add(1)
   val ran = runLoop(a)
+  _ = loops.add(1)
   handlePosted()
   _ = deliverDialogs()
   ran
 
 // End the frame loop after the frame it is in, which is drawn, and written to its file where `saveFrame`
 // asked. Called while the first tree is built, it ends the loop after the first frame.
-@sysl("sh.sysl.ui_sdl.stop")
+//
+// Called on another thread, it is posted, so it ends the loop after what that thread has sent, posted
+// and asked for before it. It ends the loop that is running then and no later one; with none running
+// it does nothing.
 stop()
+  if isMainThread() then stopHere()
+  else
+    val current = loops.load()
+    if current rem 2 == 1
+      post(() -> if loops.load() == current then stopHere())
 
-// Retitle the running window; `false` when none is running or SDL refused.
+@sysl("sh.sysl.ui_sdl.stop")
+private stopHere()
+
+// Retitle the running window; `false` when none is running or SDL refused. Called on another thread, it
+// is posted, and answers whether a window is running to be retitled.
+setTitle(title: string) -> bool =
+  if isMainThread() then setTitleHere(title)
+  elif loops.load() rem 2 == 1
+    post(() -> _ = setTitleHere(title))
+    true
+  else false
+
 @sysl("sh.sysl.ui_sdl.set_title")
-setTitle(title: string) -> bool
+private setTitleHere(title: string) -> bool
 
-// Write the next finished frame to the PNG file `file`.
+// Write the next finished frame to the PNG file `file`, drawing one for it if the window is asleep.
+// Called on another thread, it is posted.
+saveFrame(file: string) = onMain(() -> saveFrameHere(file))
+
 @sysl("sh.sysl.ui_sdl.save_frame")
-saveFrame(file: string)
+private saveFrameHere(file: string)
+
+// Ask for another frame after the one being made, or at once where the window is asleep, from any
+// thread. The tree is not built again for it: that is what a write or `invalidate()` is for. A colour
+// from `ground`, or a drawing, that changes with time calls this each time it is asked, for as long as
+// it goes on changing; the window sleeps once it stops:
+//
+//     val ground = () ->
+//       if fading() then redraw()
+//       shade(now())
+redraw() = if isMainThread() then redrawHere() else wake()
+
+@sysl("sh.sysl.ui_sdl.redraw")
+private redrawHere()
+
+// How many times a loop has started or ended: odd while one runs.
+private val loops = Atomic(0)
+
+// Runs `work` now on the main thread, and posts it from any other.
+private onMain(@sendable work: () -> unit) = if isMainThread() then work() else post(work)

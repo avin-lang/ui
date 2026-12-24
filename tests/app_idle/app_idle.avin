@@ -1,0 +1,488 @@
+module tests.app_idle
+
+// When a window sleeps, what wakes it, and that nothing is missed on the way, on a real window loop
+// run on SDL's dummy video driver, which shows nothing. The window's colour is asked once a frame, so
+// counting those calls counts the frames. A script runs on another thread beside each window, and
+// waits for the window to fall asleep before it does what should wake it. A window that is never woken
+// is stopped after `Patience`, and its test fails.
+import avin.fs
+import avin.threads.{Atomic, Channel, sleep, spawn, spawnOnMain}
+import avin.time.{Duration, micros, millis, monotonic, seconds}
+
+import dev.avinlang.ui.{
+  View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post, redraw, run,
+  saveFile, saveFrame, setTitle, state, stop, stringSignal, text, textField, typing
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+
+@sysl("sh.sysl.sdl3.MouseButton")
+private data MouseButton
+  Left
+  Middle
+  Right
+  X1
+  X2
+  Other(code: int)
+
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+@sysl("sh.sysl.sdl3.key_event")
+private keyEvent(
+    windowId: long,
+    which: long,
+    scancode: int,
+    key: long,
+    modifiers: int,
+    down: bool,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.mouse_motion_event")
+private mouseMotionEvent(
+    windowId: long,
+    which: long,
+    buttons: long,
+    x: real,
+    y: real,
+    dx: real,
+    dy: real,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.mouse_button_event")
+private mouseButtonEvent(
+    windowId: long,
+    which: long,
+    button: MouseButton,
+    down: bool,
+    clicks: int,
+    x: real,
+    y: real,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.user_event_of")
+private userEventOf(kind: long, code: int) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+@sysl("sh.sysl.sdl3.key_from_scancode")
+private keyFromScancode(scancode: int) -> long
+
+@sysl("sh.sysl.sdl3.EVENT_WINDOW_SHOWN")
+private val WindowShown: long
+
+@sysl("sh.sysl.sdl3.EVENT_WINDOW_EXPOSED")
+private val WindowExposed: long
+
+@sysl("sh.sysl.sdl3.EVENT_WINDOW_RESIZED")
+private val WindowResized: long
+
+@sysl("sh.sysl.sdl3.EVENT_WINDOW_DISPLAY_CHANGED")
+private val DisplayChanged: long
+
+@sysl("sh.sysl.sdl3.EVENT_WINDOW_DISPLAY_SCALE_CHANGED")
+private val DisplayScaleChanged: long
+
+@sysl("sh.sysl.sdl3.EVENT_SYSTEM_THEME_CHANGED")
+private val SystemThemeChanged: long
+
+@sysl("sh.sysl.sdl3.Window")
+private class Window
+  title() -> string
+  setSize(w: int, h: int) -> bool
+
+@sysl("sh.sysl.ui_sdl.window")
+private runningWindow() -> Option[Window]
+
+private val Patience = seconds(120)
+
+// A wake is at once if it comes within this, long enough for a busy machine.
+private val AtOnce = seconds(3)
+
+private val frames = Atomic(0)
+private val builds = Atomic(0)
+private val late = Atomic(false)
+
+private counted() -> int
+  _ = frames.add(1)
+  0x202020
+
+// Runs `tree` in a window with `script` on another thread beside it, from the first frame on, and
+// stops the window when the script ends.
+private window(
+    tree: () -> View,
+    @sendable script: () -> unit,
+    ground: () -> int = counted,
+)
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val before = frames.load()
+  _ = spawn(() ->
+    until(() -> frames.load() > before)
+    script()
+    stop())
+  _ = spawn(() ->
+    sleep(Patience)
+    late.store(true)
+    stop())
+  val built = () ->
+    _ = builds.add(1)
+    tree()
+  assertEq(run(app("idle", built, ground, width = 120, height = 80)).isOk, true)
+  assertEq(late.load(), false)
+
+private until(met: () -> bool)
+  while not met() do sleep(millis(1))
+
+// Waits until the window has drawn nothing for a while, and answers how many frames it had drawn.
+private asleep() -> int
+  var seen = -1
+  while seen != frames.load()
+    seen = frames.load()
+    sleep(millis(300))
+  seen
+
+// Does `act` once the window is asleep, and checks that a frame follows at once and that the window
+// then sleeps again.
+private wakes(act: () -> unit)
+  val n = asleep()
+  val began = monotonic()
+  act()
+  until(() -> frames.load() > n)
+  assertEq(monotonic() - began < AtOnce, true)
+  _ = asleep()
+
+private plain() -> View = column([text("idle"), button("Save", () -> ())])
+
+@test("a window where nothing happens draws nothing")
+idleDrawsNothing()
+  window(plain, () ->
+    val n = asleep()
+    val built = builds.load()
+    sleep(millis(1500))
+    assertEq(frames.load(), n)
+    assertEq(builds.load(), built)
+    assertEq(n < 20, true))
+
+@test("a window with a text field that has the keyboard sleeps, its caret steady")
+focusedFieldSleeps()
+  val name = stringSignal("abc")
+  window(() -> textField(name, 1), () ->
+    _ = asleep()
+    focus(1)
+    until(() -> typing())
+    val n = asleep()
+    sleep(millis(1500))
+    assertEq(frames.load(), n))
+
+@test("post wakes a sleeping window, and what it writes is built")
+postWakes()
+  val shown = state(0)
+  val add = inbox((n: int) -> shown.update(m -> m + n))
+  val seen = Atomic(0)
+  window(
+    () ->
+      seen.store(shown.get())
+      plain(),
+    () ->
+      wakes(() -> post(() -> _ = add.send(2)))
+      assertEq(seen.load(), 2)
+      wakes(() -> _ = add.send(3))
+      assertEq(seen.load(), 5)
+      assertEq(add.send(4).await(), ())
+      _ = asleep()
+      assertEq(seen.load(), 9),
+  )
+
+@test("work that posts itself again runs once a frame until it stops")
+postedAgain()
+  val ran = Buffer[int]()
+  val done = Atomic(false)
+  var again = () -> ()
+  val step = inbox((n: int) -> again())
+  again = () ->
+    ran.append(frames.load())
+    if ran.length < 5 then _ = step.send(0) else done.store(true)
+  window(plain, () ->
+    wakes(() -> _ = step.send(0))
+    assertEq(done.load(), true))
+  assertEq(ran.toVector, Vector.tabulate(5, i -> ran(0) + i))
+
+@test("invalidate from another thread builds the tree once more")
+invalidateWakes()
+  window(plain, () ->
+    _ = asleep()
+    val built = builds.load()
+    wakes(() -> invalidate())
+    assertEq(builds.load(), built + 1))
+
+@test("redraw from another thread draws without building")
+redrawWakes()
+  window(plain, () ->
+    _ = asleep()
+    val built = builds.load()
+    wakes(() -> redraw())
+    assertEq(builds.load(), built))
+
+// Computes for `d`, so that what follows lands at a chosen moment of the window's frame, which under the
+// dummy driver takes a sixtieth of a second: the turns below sweep the whole of one.
+private pause(d: Duration)
+  val end = monotonic() + d
+  while monotonic() < end do ()
+
+private val Turns = 600
+
+@test("no post is lost, wherever the loop is between looking and sleeping")
+postHammered()
+  val handled = Atomic(0)
+  window(plain, () ->
+    for i in 1..Turns
+      post(() -> handled.store(i))
+      while handled.load() != i and not late.load() do ()
+      pause(micros(long(i) * 29)))
+  assertEq(handled.load(), Turns)
+
+@test("no invalidate from another thread is lost, wherever the loop is")
+invalidateHammered()
+  window(plain, () ->
+    for i in 1..Turns
+      val built = builds.load()
+      invalidate()
+      while builds.load() == built and not late.load() do ()
+      pause(micros(long(i) * 29)))
+
+@test("no ask is lost, from one thread or from eight at once")
+askHammered()
+  val total = state(0)
+  val add = inbox((n: int) ->
+    total.update(m -> m + n)
+    n)
+  window(plain, () ->
+    for i in 1..Turns do assertEq(add.ask(1), 1)
+    val askers = Vector.tabulate(8, k -> spawn(() ->
+      for i in 1..500
+        _ = add.ask(1)
+        if i rem 50 == k then sleep(millis(1))))
+    for a in askers do a.join())
+  assertEq(total.get(), Turns + 4000)
+
+@test("a thread pinned to the main thread runs as soon as it is ready, each time")
+pinnedHammered()
+  val asked = Channel[int]()
+  val answered = Atomic(0)
+  _ = spawnOnMain(() -> for i in 1..Turns do answered.store(asked.receive().get))
+  window(plain, () ->
+    for i in 1..Turns
+      asked.send(i)
+      while answered.load() != i and not late.load() do ()
+      pause(micros(long(i) * 29))
+    // It has ended, so the window sleeps.
+    val n = asleep()
+    sleep(millis(500))
+    assertEq(frames.load(), n))
+  assertEq(answered.load(), Turns)
+
+@test("a pinned thread that parked before the window opened is run by it when it is ready")
+pinnedBeforeRun()
+  val gate = Channel[int]()
+  val got = Atomic(0)
+  _ = spawnOnMain(() -> got.store(gate.receive().get))
+  // The main thread's own wait runs the pinned thread as far as its receive.
+  sleep(millis(50))
+  window(plain, () ->
+    sleep(millis(500))
+    val began = monotonic()
+    gate.send(7)
+    until(() -> got.load() == 7)
+    assertEq(monotonic() - began < AtOnce, true)
+    _ = asleep())
+
+@test("a pinned thread's sleep ends on time, and what it writes is built")
+pinnedTimer()
+  val shown = intSignal(0)
+  val seen = Atomic(0)
+  val start = inbox((n: int) ->
+    _ = spawnOnMain(() ->
+      sleep(millis(400))
+      shown.set(n)))
+  window(
+    () ->
+      seen.store(shown.read())
+      plain(),
+    () ->
+      _ = asleep()
+      val began = monotonic()
+      _ = start.send(6)
+      until(() -> seen.load() == 6)
+      val took = monotonic() - began
+      assertEq(took >= millis(400) and took < millis(400) + AtOnce, true)
+      _ = asleep(),
+  )
+
+@test("a hover eases to its end, and then the window sleeps")
+hoverEases()
+  window(plain, () ->
+    val n = asleep()
+    assertEq(pushEvent(mouseMotionEvent(0, 0, 0, 20.0, 40.0, 0.0, 0.0)), true)
+    until(() -> frames.load() > n + 4)
+    _ = asleep())
+
+@test("a button held still keeps the window drawing until it is let go")
+heldButton()
+  window(plain, () ->
+    val n = asleep()
+    assertEq(pushEvent(mouseButtonEvent(0, 0, MouseButton.Left, true, 1, 20.0, 40.0)), true)
+    until(() -> frames.load() > n)
+    sleep(millis(500))
+    val m = frames.load()
+    until(() -> frames.load() > m + 10)
+    assertEq(pushEvent(mouseButtonEvent(0, 0, MouseButton.Left, false, 1, 20.0, 40.0)), true)
+    _ = asleep())
+
+@test("a key held down is heard at each repeat")
+keyRepeats()
+  val heard = Atomic(0)
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  _ = spawn(() ->
+    until(() -> frames.load() > 0)
+    _ = asleep()
+    val sc = scancodeFromName("Left").get
+    for i in 1..8
+      assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), 0, true)), true)
+      until(() -> heard.load() == i)
+      sleep(millis(33))
+    stop())
+  val onKey = p ->
+    _ = heard.add(1)
+    true
+  assertEq(run(app("keys", plain, counted, width = 120, height = 80, onKey = onKey)).isOk, true)
+  assertEq(heard.load(), 8)
+
+@test("the window shown, uncovered, resized or on another display, and a new system theme, are drawn")
+windowEvents()
+  window(plain, () ->
+    for kind in [
+      WindowShown,
+      WindowExposed,
+      WindowResized,
+      DisplayChanged,
+      DisplayScaleChanged,
+      SystemThemeChanged,
+    ]
+      wakes(() -> assertEq(pushEvent(userEventOf(kind, 0)), true)))
+
+@test("a window resized in its sleep is drawn, and written, at its new size")
+resizedWindow()
+  val dir = fs.createTempDir("ui-idle").ok.get
+  val file = s"$dir/frame.png"
+  window(plain, () ->
+    wakes(() -> post(() -> assertEq(runningWindow().get.setSize(200, 150), true)))
+    saveFrame(file)
+    until(() -> fs.exists(file))
+    _ = asleep())
+  val bytes = fs.readBytes(file).ok.get.toVector
+  assertEq((int(bytes(19)), int(bytes(23))), (200, 150))
+  assertEq(fs.removeDirAll(dir).isOk, true)
+
+@test("a dialog answered while the window sleeps wakes it for the answer")
+dialogAnswer()
+  assertEq(setHint("SDL_FILE_DIALOG_DRIVER", "none-such"), true)
+  val answered = Atomic(0)
+  var n = 0
+  // Asked in the last frame before the sleep, so only the answer can wake the window.
+  val ground = () ->
+    n += 1
+    if n < 8 then redraw()
+    if n == 8 then saveFile(r -> answered.store(n + 1))
+    counted()
+  window(
+    plain,
+    () ->
+      until(() -> answered.load() != 0)
+      _ = asleep(),
+    ground,
+  )
+  assertEq(answered.load(), 9)
+
+@test("setTitle from another thread retitles the window, and answers false with none")
+titleFromThread()
+  val title = Atomic("")
+  window(plain, () ->
+    wakes(() -> assertEq(setTitle("Renamed"), true))
+    post(() -> title.store(runningWindow().get.title()))
+    _ = asleep())
+  assertEq(title.load(), "Renamed")
+  assertEq(spawn(() -> setTitle("No window")).join(), false)
+
+@test("focus and focusNone from another thread are applied while the window sleeps")
+focusFromThread()
+  val name = stringSignal("")
+  window(() -> textField(name, 1), () ->
+    wakes(() -> focus(1))
+    assertEq(typing(), true)
+    wakes(() -> focusNone())
+    assertEq(typing(), false))
+
+@test("saveFrame from another thread writes a frame of a sleeping window")
+saveFromThread()
+  val dir = fs.createTempDir("ui-idle").ok.get
+  window(plain, () ->
+    wakes(() -> saveFrame(s"$dir/one.png"))
+    assertEq(fs.exists(s"$dir/one.png"), true)
+    // The window is stopped straight after this, and the frame is written all the same.
+    saveFrame(s"$dir/two.png"))
+  assertEq(fs.exists(s"$dir/two.png"), true)
+  assertEq(fs.removeDirAll(dir).isOk, true)
+
+@test("stop from another thread ends a sleeping window at once, and never a later one")
+stopFromThread()
+  var ended = monotonic()
+  val asked = Atomic(monotonic())
+  window(plain, () ->
+    _ = asleep()
+    asked.store(monotonic()))
+  ended = monotonic()
+  assertEq(ended - asked.load() < AtOnce, true)
+  spawn(() -> stop()).join()
+  window(plain, () -> wakes(() -> redraw()))
+
+@test("a tree that writes each time it is built is built for every frame")
+writingTree()
+  val writing = Atomic(true)
+  window(
+    () ->
+      if writing.load() then invalidate()
+      plain(),
+    () ->
+      val n = builds.load()
+      until(() -> builds.load() > n + 100)
+      writing.store(false)
+      _ = asleep(),
+  )
+
+@test("a colour that calls redraw is asked every frame while it changes, and nothing is built for it")
+movingGround()
+  val moving = Atomic(false)
+  val ground = () ->
+    if moving.load() then redraw()
+    counted()
+  window(
+    plain,
+    () ->
+      val n = asleep()
+      val built = builds.load()
+      moving.store(true)
+      sleep(millis(300))
+      assertEq(frames.load(), n)
+      redraw()
+      until(() -> frames.load() > n + 100)
+      moving.store(false)
+      _ = asleep()
+      assertEq(builds.load(), built),
+    ground,
+  )

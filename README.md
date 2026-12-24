@@ -398,6 +398,7 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 | `stop()` | Ends the loop after the frame it is in, which is drawn, and written to its file where `saveFrame` asked. Called while the first tree is built, it ends the loop after the first frame |
 | `setTitle(title)` | Retitles the running window; `false` with none |
 | `saveFrame(file)` | Writes the next finished frame to a PNG file |
+| `redraw()` | Asks for one more frame, without building the tree again ([below](#a-window-at-rest)) |
 
 `run` is `blocking`: while the loop waits for events the thread is safe for the collector, and it is
 running for each call of `tree` and `ground` and every control's callback. A window runs on the
@@ -410,6 +411,46 @@ program.
 
 Only the account at the screen can open a window: `run` from a process with no window session waits
 for one for ever. A test draws [with no window](#testing-an-interface-without-a-screen) instead.
+
+### A window at rest
+
+A window where nothing happens draws nothing and takes next to no processor time: the loop sleeps, and the
+window keeps the frame it has. It wakes by itself for
+
+- input, and whatever else the system says of the window: shown again, uncovered, resized, moved to another
+  display, or the machine set to light or dark;
+- the interface's own changes that are due, such as a hover easing to its colour, and a button held down;
+- a write to the state, `invalidate()`, a focus request, `saveFrame` and `stop()`;
+- what another thread sends, asks or posts, and a file dialog's answer.
+
+So `ground`, `tree` and a drawing are asked again only when there is a frame to draw. A colour or a
+drawing that changes with time says so with `redraw()`, each time it is asked and for as long as it goes
+on changing; the window sleeps again once it stops:
+
+```avin
+import avin.time.{Duration, monotonic, seconds}
+import dev.avinlang.ui.{View, app, button, column, redraw, run}
+
+// Brightens from black to grey over `length`, from `start` on.
+private shade(start: Duration, length: Duration) -> int
+  val passed = monotonic() - start
+  if passed >= length then 0x808080
+  else
+    redraw()
+    int(passed.micros * 0x80 / length.micros) * 0x010101
+
+main()
+  var start = monotonic()
+  val tree = () -> column([button("Again", () -> start = monotonic())])
+  _ = run(app("Fade", tree, () -> shade(start, seconds(2))))
+```
+
+`redraw()` may be called on any thread, so one that sleeps and calls it draws a clock's face once a
+second. It builds no tree: what the tree shows changes by a write to the state. A tree function that
+writes each time it is called is called for every frame, and keeps the window awake.
+
+While a thread [pinned to the main thread](#threads) has not ended, the window draws every frame, so that
+the thread runs in the next frame once it is ready.
 
 ### Keys, closing, font and size
 
@@ -759,6 +800,7 @@ spawn(() ->
   posted work wait in one queue, so what one thread sends and posts runs in the order it did them,
   whichever inboxes they went to, and a send happens before its handling. Among many senders each
   thread's order is kept.
+- **A sleeping window is woken for it at once**, wherever the loop is on its way to sleep.
 - **The frame loop runs what is waiting at the start of every frame**, before it decides whether to
   build the tree again, so a state the work sets is built in that same frame. `run` runs what is still waiting
   once more when the loop ends. A program with no window, a test among them, calls
@@ -779,13 +821,19 @@ spawn(() ->
   `handlePosted` runs the messages and posted work waiting, then each pinned thread ready by then,
   in the order they became ready (`runMainThreads`), and answers how many it ran of both. A pinned
   thread that a message or posted work makes ready runs in the same call; one that another pinned
-  thread makes ready runs at the next, as work that work posts does. The loop polls every frame, so
-  it needs no wake of its own: what a worker makes ready runs at the next frame. A pinned thread
+  thread makes ready runs at the next, as work that work posts does. The window
+  [draws every frame](#a-window-at-rest) until every pinned thread has ended, so what a worker makes
+  ready runs at the next frame. A pinned thread
   still parked when `run` returns stays parked, and runs again whenever the main thread next runs
   them, in a later `run`, a `handlePosted` or a wait of its own.
 - **What the work sends or posts waits for the next frame.** `handlePosted` runs only what was
   waiting when it was called, so work that posts itself again runs once a frame rather than holding
   the frame for ever.
+- **`invalidate`, `redraw`, `focus`, `focusNone`, `focusNext`, `focusPrevious`, `saveFrame`, `setTitle`
+  and `stop` may be called on any thread.** Called on another than the main thread, each but `redraw` is
+  posted, and takes effect in its turn: a thread that calls `saveFrame(file)` and then `stop()` gets its
+  file. `setTitle` then answers whether a window is running, and `stop` ends the loop running at the
+  time of the call, never a later one.
 - **An ask parks.** A lightweight thread waiting in `ask`, or in `await` on what `send` answered,
   frees its worker until the main thread has handled the message; a pinned thread parks too, until
   the frame that handles it. An ask in the main thread's own code, which would wait for itself,
@@ -819,7 +867,8 @@ spawn(() ->
   modifiers `ground(pick)` and `outline(pick)`, `on_change` on `radio`, `radio_group`, `slider` and `tabs`,
   a field's `on_blur`, a button's `enabled` and `button_with`, the SDL events
   other than keys and the close request (the wheel, the pointer, drops), the application's own
-  `on_frame`, `on_pause` and `on_resume`, the GPU device and the control socket; each is bound when
+  `on_frame`, `on_pause` and `on_resume`, a wake at a time or for a file descriptor (`rest_for`, `watch`),
+  the GPU device and the control socket; each is bound when
   something needs it.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.

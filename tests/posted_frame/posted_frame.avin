@@ -7,7 +7,7 @@ module tests.posted_frame
 // starts; work sent before then is built again in the first frame, and work sent during a frame is
 // built in the next one, never a frame later.
 import tests.{assertSaid, say}
-import dev.avinlang.ui.{app, inbox, intSignal, post, run, stop, text}
+import dev.avinlang.ui.{app, inbox, intSignal, post, redraw, run, stop, text}
 
 // Asks SDL for a video driver by name before any window is made.
 @sysl("sh.sysl.sdl3.set_hint")
@@ -25,6 +25,7 @@ postedFrames()
     text(s"${count.read()}")
   val ground: () -> int = () ->
     frames += 1
+    redraw()
     if frames == 1
       _ = setTo.send(8)
       post(() -> say("posted in frame 1, run at the start of frame 2"))

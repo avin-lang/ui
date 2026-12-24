@@ -2,7 +2,10 @@ module dev.avinlang.ui
 
 // syslui's signals: the values its controls read and write. One class for each instance of
 // `Signal[T]` a control takes. Every write moves the counter `writes()` answers, and the frame loop
-// builds the tree again on the next frame after it has moved.
+// builds the tree again on the next frame after it has moved. A signal belongs to the main thread:
+// another posts what writes it.
+
+import avin.threads.isMainThread
 
 // A whole number a control reads and writes: a slider's value, a radio group's choice, a scroll
 // offset, a tab's index.
@@ -50,6 +53,9 @@ stringSignal(v: string) -> StringSignal
 @sysl("sh.sysl.ui.writes")
 writes() -> int
 
-// Ask for the tree to be built again on the next frame, for state kept outside signals.
+// Ask for the tree to be built again on the next frame, for state kept outside signals. Called on
+// another thread, it is posted.
+invalidate() = if isMainThread() then invalidateHere() else post(() -> invalidateHere())
+
 @sysl("sh.sysl.ui.invalidate")
-invalidate()
+private invalidateHere()

@@ -4,7 +4,7 @@ module tests.theme_app
 // shows nothing. The tree is a view that notes the theme in force each time it is drawn, and the
 // window's colour, asked once a frame, numbers the frames.
 import dev.avinlang.ui.{
-  Theme, View, app, codeEditor, column, document, invalidate, reactive, run, stop, text
+  Theme, View, app, codeEditor, column, document, invalidate, reactive, redraw, run, stop, text
 }
 
 // Asks SDL for a video driver by name before any window is made.
@@ -23,11 +23,13 @@ private noting(seen: Buffer[Theme]) -> () -> View =
         codeEditor(document("one"), 1, 200, 2),
         ])
 
-// A window colour that runs `script` with each frame's number and stops the loop at frame `last`.
+// A window colour that asks for every frame, runs `script` with each frame's number, and stops the
+// loop at frame `last`.
 private frames(last: int, script: int -> unit = n -> ()) -> () -> int
   var n = 0
   () ->
     n += 1
+    redraw()
     script(n)
     if n == last then stop()
     0x202020

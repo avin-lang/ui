@@ -2,13 +2,13 @@ module tests.app_build
 
 // Which writes build the tree again, and what `stop()` finishes, on a real window loop run on SDL's
 // dummy video driver, which shows nothing. The window's colour is asked for once a frame, so the calls
-// to `ground` count the frames. The loop builds the tree once before the first frame and again in it, so
+// to `ground` count the frames, and it asks for another each time, since a window left alone draws none. The loop builds the tree once before the first frame and again in it, so
 // a program that writes nothing has two builds, and frame n draws build n + 1 while each build writes.
 import avin.fs
 
 import dev.avinlang.ui.{
   View, app, boolSignal, button, checkbox, column, component, intSignal, invalidate, post, root,
-  run, saveFrame, slider, state, stop, switch, text, writes
+  redraw, run, saveFrame, slider, state, stop, switch, text, writes
 }
 
 // Asks SDL for a video driver by name before any window is made.
@@ -22,6 +22,7 @@ private frames(tree: () -> View, script: int -> unit = n -> ()) -> int
   var frame = 0
   val ground = () ->
     frame += 1
+    redraw()
     script(frame)
     0x202020
   assertEq(run(app("build", tree, ground, width = 200, height = 120)).isOk, true)

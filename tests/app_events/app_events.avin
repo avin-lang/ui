@@ -4,7 +4,9 @@ module tests.app_events
 // nothing. Each test pushes SDL events from the frame loop, the way the platform delivers them: what
 // is pushed during frame n is heard in frame n + 1. The frame number comes from counting the calls
 // to the window's colour, one a frame, and a test that goes wrong is stopped at frame `Cap`.
-import dev.avinlang.ui.{Editor, Key, Pos, Press, app, codeEditor, document, run, stop, typing}
+import dev.avinlang.ui.{
+  Editor, Key, Pos, Press, app, codeEditor, document, redraw, run, stop, typing
+}
 
 // Asks SDL for a video driver by name before any window is made.
 @sysl("sh.sysl.sdl3.set_hint")
@@ -81,12 +83,13 @@ private click(x: real, y: real)
 // The window being asked to close.
 private quit() = assertEq(pushEvent(userEventOf(QuitEvent, 0)), true)
 
-// A window colour that numbers the frames into `frame`, runs `script` with each number, and stops the
-// loop at `Cap`.
+// A window colour that asks for every frame, numbers them into `frame`, runs `script` with each
+// number, and stops the loop at `Cap`.
 class Frames(script: int -> unit)
   var frame = 0
   ground() -> int
     frame += 1
+    redraw()
     script(frame)
     if frame == Cap then stop()
     0x202020

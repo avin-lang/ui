@@ -6,7 +6,7 @@ module tests.app_tab
 // colour, one a frame.
 import dev.avinlang.ui.{
   Key, Press, View, app, boolSignal, button, checkbox, column, focus, focusNext, focusPrevious,
-  intSignal, row, run, slider, spacer, stop, stringSignal, textField, typing
+  intSignal, redraw, row, run, slider, spacer, stop, stringSignal, textField, typing
 }
 
 // Asks SDL for a video driver by name before any window is made.
@@ -79,12 +79,13 @@ private tabbing(p: Press) -> bool =
     if p.shift then focusPrevious() else focusNext()
     true
 
-// Runs `view` in a window, calling `script` with each frame's number, until frame `last`.
+// Runs `view` in a window that draws every frame, calling `script` with each frame's number, until frame `last`.
 private play(view: View, last: int, script: int -> unit)
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   var frame = 0
   val ground = () ->
     frame += 1
+    redraw()
     script(frame)
     if frame == last then stop()
     0x202020
