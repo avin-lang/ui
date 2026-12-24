@@ -1,0 +1,94 @@
+module dev.avinlang.ui
+
+import avin.process.MacOS
+import avin.target
+
+// The characters `onKey` hears while no field or editor has the keyboard. The window makes no text of the
+// keys then, and no input method composes, so a character is asked of the keyboard layout: what the key
+// makes with the modifiers held.
+
+@sysl("sh.sysl.sdl3.KMOD_CTRL")
+private val CtrlHeld: int
+
+@sysl("sh.sysl.sdl3.KMOD_ALT")
+private val AltHeld: int
+
+@sysl("sh.sysl.sdl3.KMOD_GUI")
+private val CmdHeld: int
+
+@sysl("sh.sysl.sdl3.KMOD_SHIFT")
+private val ShiftHeld: int
+
+// AltGr, on a layout that has one.
+@sysl("sh.sysl.sdl3.KMOD_MODE")
+private val AltGrHeld: int
+
+@sysl("sh.sysl.sdl3.KMOD_NUM")
+private val NumLock: int
+
+// The code of what the layout says a key makes with `mods` held. `event` asks for the code the key's events
+// carry instead, which no modifier changes.
+@sysl("sh.sysl.sdl3.c.get_key_from_scancode")
+private layoutKey(scancode: int, mods: int, event: bool) -> long
+
+// The keypad's keys, which the layout gives no character: `/`, `*`, `-`, `+`, Enter, 1 to 9, 0 and the
+// point come one after another, and `=` apart, at the USB number SDL takes, which sdl3 does not name.
+@sysl("sh.sysl.sdl3.SCANCODE_KP_DIVIDE")
+private val KeypadFirst: int
+
+private val KeypadEquals = 103
+
+// What a key of the keypad types: a sign always, a digit or the point while Num Lock is on, which on a Mac's
+// keypad is always.
+private keypadCharacter(scancode: int, mods: int) -> Option[string]
+  val signs = "/*-+"
+  val digits = "1234567890."
+  val at = scancode - KeypadFirst
+  val digit = at - signs.byteLength - 1
+  if scancode == KeypadEquals then Some("=")
+  elif 0 <= at < signs.byteLength then Some(signs.slice(at, at + 1))
+  elif 0 <= digit < digits.byteLength and ((mods & NumLock) != 0 or target.os == MacOS) then
+    Some(digits.slice(digit, digit + 1))
+  else None
+
+// Whether `onKey` is hearing a key held down, told again.
+private var keyRepeated = false
+
+// How many frames are still to begin before `typing()` answers for a move of the keyboard asked for. A
+// move asked for after other keys is applied a frame late, so there are two.
+private var focusSettling = 0
+
+// Whether the key `onKey` is hearing is one held down, which the system tells again and again until it
+// comes up: `false` for the first of them. A key that zooms or scrolls acts on every one, and a key that
+// flips something, such as full screen, acts only where this is `false`.
+repeating() -> bool = keyRepeated
+
+// Note that the keyboard has been asked to move.
+private focusMoving() = focusSettling = 2
+
+// Note that a frame has begun.
+private focusFrame() = if focusSettling > 0 then focusSettling -= 1
+
+// The character of the code `code`, or nothing for a key that makes none: an arrow, a modifier, Enter.
+private characterOf(code: long) -> Option[string] =
+  if code < 0x20 or 0x7f <= code < 0xa0 or 0xd800 <= code <= 0xdfff or code > 0x10ffff then None
+  else Some(s"${char(int(code))}")
+
+// What a key going down types with `mods` held, or nothing for one that types nothing.
+//
+// Control, or Command, makes no text. Alt does where it changes the character, as Option does on a Mac, and
+// AltGr always.
+private characterTyped(scancode: int, mods: int) -> Option[string]
+  val altGr = (mods & AltGrHeld) != 0
+  if (mods & CmdHeld) != 0 or ((mods & CtrlHeld) != 0 and not altGr) then return None
+  val made = (held: int) ->
+    characterOf(layoutKey(scancode, held, false)).orElse(keypadCharacter(scancode, held))
+  val typed = made(mods)
+  if (mods & AltHeld) != 0 and not altGr and typed == made(mods & ~AltHeld) then None else typed
+
+// The press of a character key, where no view is typed into nor is about to be.
+private characterPress(e: SdlEvent) -> Option[Press]
+  if typing() or focusSettling > 0 then return None
+  val mods = e.keyMod()
+  characterTyped(e.keyScancode(), mods).map(t ->
+    Press(Key.Typed(t), (mods & ShiftHeld) != 0, false, (mods & AltHeld) != 0, false))

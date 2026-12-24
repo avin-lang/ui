@@ -35,13 +35,20 @@ private appOf(
 // for one that follows the theme, or fix `theme` along with it.
 //
 // `onKey` hears every key that reaches the window as a `Press`, **before the focused view does**:
-// answering `true` keeps the key from the view, `false` passes it on. Keys that are text arrive as
-// text and never here; a letter, digit or punctuation key held with the shortcut key (Command on a
-// Mac, Control elsewhere) arrives as `Key.Typed` with its modifiers, and the named keys (Escape, Tab,
-// the arrows, the function row and the rest of `Key`) arrive with or without one. An application
-// whose shortcuts are plain keys asks `typing()` first, and answers `false` while a field has the
-// keyboard. `onQuit` runs when the window is asked to close: `true` lets it close, `false` keeps it
-// open, and the application may ask the user and call `stop()` later.
+// answering `true` keeps the key from the view, `false` passes it on. A letter, digit or punctuation
+// key held with the shortcut key (Command on a Mac, Control elsewhere) arrives as `Key.Typed` with its
+// modifiers, and the named keys (Escape, Tab, the arrows, the function row and the rest of `Key`)
+// arrive with or without one. An application whose shortcuts are named keys asks `typing()` first, and
+// answers `false` while a field has the keyboard.
+//
+// While neither a field nor an editor has the keyboard, a plain key arrives too, as the `Key.Typed` of
+// the character it types: `Key.Typed("+")` whichever key that is and whether or not it takes Shift,
+// `Key.Typed("Q")` for a capital, `Key.Typed(" ")` for Space, which a focused control hears only if
+// `onKey` answers `false`. While a field has it, what is typed is the field's text and never arrives
+// here. A key held down arrives again and again, and `repeating()` tells it from the first.
+//
+// `onQuit` runs when the window is asked to close: `true` lets it close, `false` keeps it open, and the
+// application may ask the user and call `stop()` later.
 //
 // `font` is a font file to draw every text in, or `""` for one the machine has, and `size` the text
 // size in points.
@@ -50,6 +57,14 @@ private appOf(
 // The default follows the system's light or dark setting, live; `() -> Theme.dark()` keeps the
 // interface dark whatever the machine is set to, and a function reading the application's own state
 // changes the theme at run time, on the next frame built after that state is written.
+//
+// `onWheel` hears the wheel and the trackpad, **before any view does**: how far the content is to move, in
+// points, `dx` to the right and `dy` down, so `dy` is below zero for what is further down a page. It is the
+// distance a `scroll` moves, a fraction of a point for a slow glide. Answering `true` says it was used, and
+// `false` passes it on to the `scroll` or the editor under the pointer.
+//
+// `onFullscreen` hears the window going to full screen, `true`, and coming back, `false`, at the start of
+// the next frame, whether the user did it or `setFullscreen`.
 app(
     title: string,
     tree: () -> View,
@@ -61,6 +76,8 @@ app(
     font: string = "",
     size: real = 15.0,
     theme: () -> Theme = () -> Theme.system(),
+    onWheel: (real, real) -> bool = (dx, dy) -> false,
+    onFullscreen: bool -> unit = on -> (),
 ) -> App =
   appOf(
     title,
@@ -68,10 +85,13 @@ app(
     ground,
     width,
     height,
-    e -> heard(e, onKey, onQuit),
+    e -> heard(e, onKey, onQuit, onWheel),
     font,
     size,
-    frameStarted,
+    dt ->
+      focusFrame()
+      followFullscreen(onFullscreen)
+      frameStarted(dt),
   )
 
 // The same application on a window cleared to its theme's own surface, `panel`: the ground is the one
@@ -87,6 +107,8 @@ app(
     font: string = "",
     size: real = 15.0,
     theme: () -> Theme = () -> Theme.system(),
+    onWheel: (real, real) -> bool = (dx, dy) -> false,
+    onFullscreen: bool -> unit = on -> (),
 ) -> App
   // The theme of the last build. The loop builds the tree before it asks for the first ground.
   var built: Option[Theme] = None
@@ -95,7 +117,7 @@ app(
     built = Some(t)
     t
   val ground = () -> built.getOrElse(theme()).panel
-  app(title, tree, ground, width, height, onKey, onQuit, font, size, noted)
+  app(title, tree, ground, width, height, onKey, onQuit, font, size, noted, onWheel, onFullscreen)
 
 // The tree `tree` builds, drawn in the theme `theme` answers as it is built.
 private themed(tree: () -> View, theme: () -> Theme) -> View
@@ -109,6 +131,9 @@ private class SdlEvent
   keyScancode() -> int
   keyCode() -> long
   keyMod() -> int
+  keyRepeat() -> bool
+  wheelX() -> real
+  wheelY() -> real
 
 // What an SDL event is: sdl3's `EventKind`, variant by variant.
 @sysl("sh.sysl.sdl3.EventKind")
@@ -162,14 +187,29 @@ private data SdlEventKind
 @sysl("sh.sysl.ui_sdl.key_press")
 private keyPress(scancode: int, code: long, mods: int) -> Option[Press]
 
+// How far one step of a wheel moves the content, in points: syslui-sdl's own, so that a program moves by as
+// much as a `scroll` does.
+private val WheelStep = 40.0
+
 // Whether the application has dealt with `e`, which syslui-sdl asks of every event before it looks at
-// it itself: a key that `onKey` takes, or a close that `onQuit` refuses.
-private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e.kind() match
+// it itself: a key that `onKey` takes, a turn of the wheel that `onWheel` uses, or a close that `onQuit`
+// refuses.
+private heard(
+    e: SdlEvent,
+    onKey: Press -> bool,
+    onQuit: () -> bool,
+    onWheel: (real, real) -> bool,
+) -> bool = e.kind() match
   SdlEventKind.Quit -> not onQuit()
   SdlEventKind.KeyDown ->
-    keyPress(e.keyScancode(), e.keyCode(), e.keyMod()) match
-      Some(p) -> onKey(p)
+    keyPress(e.keyScancode(), e.keyCode(), e.keyMod()).orElse(characterPress(e)) match
+      Some(p) ->
+        keyRepeated = e.keyRepeat()
+        val taken = onKey(p)
+        keyRepeated = false
+        taken
       None -> false
+  SdlEventKind.MouseWheel -> onWheel(0.0 - e.wheelX() * WheelStep, e.wheelY() * WheelStep)
   _ -> false
 
 // Whether a view that is typed into has the keyboard: `true` while a text field or an editor is
@@ -188,13 +228,21 @@ typing() -> bool
 // frame later. An `id` no view has yet holds the focus all the same: the old
 // view loses the keyboard, `typing()` reads `true`, and the view with that `id` takes the keyboard on
 // the first frame it is drawn.
+focus(id: int)
+  focusMoving()
+  askFocus(id)
+
 @sysl("sh.sysl.ui_sdl.focus")
-focus(id: int) -> unit
+private askFocus(id: int) -> unit
 
 // Takes the keyboard from whichever view has it, with the same timing as `focus`, so that `typing()`
 // reads `false` afterwards. The window's own focus is not touched.
+focusNone()
+  focusMoving()
+  askFocusNone()
+
 @sysl("sh.sysl.ui_sdl.focus_none")
-focusNone() -> unit
+private askFocusNone() -> unit
 
 // Gives the keyboard to the next view that can have it: the fields, editors, controls and views given
 // `onTap` with an `id`, in the order the last frame drew them, wrapping round at the end; with none
@@ -210,13 +258,21 @@ focusNone() -> unit
 // Every call counts, in the order it was made with any `focus(id)`: two before a frame move twice, and
 // after `focus(3)` it is the view after 3. It is applied as `focus` is, and a call made before the first
 // frame waits until that has been drawn.
+focusNext()
+  focusMoving()
+  askFocusNext()
+
 @sysl("sh.sysl.ui_sdl.focus_next")
-focusNext() -> unit
+private askFocusNext() -> unit
 
 // Gives the keyboard to the view before, as `focusNext` does to the one after; with none having it, to
 // the last.
+focusPrevious()
+  focusMoving()
+  askFocusPrevious()
+
 @sysl("sh.sysl.ui_sdl.focus_previous")
-focusPrevious() -> unit
+private askFocusPrevious() -> unit
 
 // What the frame loop runs at the start of every frame, `dt` seconds after the last began: the work
 // waiting for the main thread and the answers of the file dialogs that have answered, before the loop
@@ -239,6 +295,7 @@ run(a: App) -> Result[unit, string]
     fail("a window runs on the main thread, and `run` was called on another")
   if isPinnedToMain()
     fail("a window runs in the main thread's own code, which runs the threads pinned to it, and `run` was called on a pinned thread")
+  fullscreenSeen = false
   val ran = runLoop(a)
   handlePosted()
   _ = deliverDialogs()

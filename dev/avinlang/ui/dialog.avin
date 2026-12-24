@@ -26,6 +26,8 @@ data FileFilter(name: string, pattern: string)
 
 @sysl("sh.sysl.sdl3.Window")
 private class Window
+  setFullscreen(on: bool) -> bool
+  flags() -> long
 
 // The window `run` opened, while it runs; `None` before and after.
 @sysl("sh.sysl.ui_sdl.window")

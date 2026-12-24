@@ -388,7 +388,7 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 
 | Function | |
 | --- | --- |
-| `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. The window behind the tree is the theme's `panel` colour. Nothing is opened |
+| `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system(), onWheel, onFullscreen)` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, the theme it is drawn in, and its hearing of [the wheel](#the-wheel) and [full screen](#full-screen). The window behind the tree is the theme's `panel` colour. Nothing is opened |
 | `app(title, tree, ground, …)` | The same with a colour of the program's own behind the tree: `ground: () -> int` answers it, `0xRRGGBB`, once a frame ([below](#theme-and-appearance)) |
 | `typing()` | Whether a view that is typed into has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` for a button, a slider or another control, and with no window running |
 | `focus(id)` | Gives the keyboard to the text field, editor, control or view given `onTap` made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
@@ -415,13 +415,14 @@ for one for ever. A test draws [with no window](#testing-an-interface-without-a-
 
 `onKey: Press -> bool` is where an application's shortcuts go. It hears every key that reaches the
 window, **before the focused view does**: answering `true` keeps the key from the view, and `false`
-passes it on, so an editor still gets the ⌘C it owns while the application takes ⌘O. Typed text never
-arrives here, only keys: a letter, digit or punctuation key held with the shortcut key (Command on a
-Mac, Control elsewhere) arrives as `Key.Typed`, named in lower case, with the modifiers in the
-`Press`, and Escape, Tab, Enter, the arrows, the page keys and the function row arrive with or without
-one. A plain letter typed into a field is text and never reaches `onKey`. An application whose
-shortcuts are plain keys asks `typing()` first and answers `false` while it is `true`, so the key
-goes on to the field. The default answers `false` to every key.
+passes it on, so an editor still gets the ⌘C it owns while the application takes ⌘O. A letter, digit or
+punctuation key held with the shortcut key (Command on a Mac, Control elsewhere) arrives as
+`Key.Typed`, named in lower case, with the modifiers in the `Press`, and Escape, Tab, Enter, the arrows,
+the page keys and the function row arrive with or without one. A plain letter typed into a field is text
+and never reaches `onKey`, and with no field or editor focused it is a
+[plain character](#plain-characters) and does. An application whose shortcuts are named keys such as
+Escape asks `typing()` first and answers `false` while it is `true`, so the key goes on to the field. The
+default answers `false` to every key.
 
 ```avin
 val onKey = (p: Press) ->
@@ -459,6 +460,108 @@ and call `stop()` itself. The default answers `true`.
 
 `font` is the font file every text is drawn in, or `""` for one the machine has (Arial on a Mac), and
 `size` the text size in points; both are syslui-sdl's defaults when left out.
+
+### Plain characters
+
+While neither a text field nor an editor has the keyboard, `onKey` hears the characters typed too, so `q`
+can close a window and Space turn a page with no modifier. Each is a `Key.Typed` of **the character, not
+the key**, as the keyboard's layout makes it:
+
+- `Key.Typed("+")` is plus wherever the layout keeps it, on the keypad too, and the `Press` says whether
+  Shift was held for it. So compare `p.key`, not the whole `Press`. A capital is `Key.Typed("Q")`, with
+  Shift or with Caps Lock.
+- A character made with Option on a Mac, or with AltGr, arrives as that character. A key held with
+  Command, or with Control, is a chord as before, and a modifier by itself is nothing.
+- **A program that acts on a chord checks for its modifier**, `p.cmd and p.key == Key.Typed("o")`: without
+  the check the plain letter does the same.
+- A key held down arrives again and again. `repeating()`, asked in `onKey`, is `true` for every one but the
+  first: zooming acts on all of them, and what flips something, such as full screen, on the first only.
+- While a field or an editor has the keyboard, no character arrives here, so none is taken out of a word
+  being composed with an accent or an input method. Nor does one typed just after the program has moved the
+  keyboard, until `typing()` can answer for the view it went to. With nothing typed into, nothing composes:
+  a key that only starts an accent arrives as the accent, where the layout names it so.
+- **Space is a focused control's too, as Enter is.** `onKey` hears both first, and the control is pressed
+  where it answers `false`. An application that takes them, and has controls with an `id`, leaves them alone
+  while one might have the keyboard.
+
+### The wheel
+
+`onWheel: (real, real) -> bool` hears every turn of the wheel and every move of a trackpad, wherever the
+pointer is, **before any view does**. It is handed how far the content is to move, in points: `dx` to the
+right and `dy` down, so `dy` is below zero for what is further down a page, and `offset - dy` is where to
+scroll to. That is the distance a `scroll` moves for it, already in the direction the user has set, and a
+slow glide comes in fractions of a point. `true` means it was used, and `false` passes it on to the innermost
+`scroll` or editor under the pointer, which is what the default answers.
+
+A `scroll` does not say that it is at its end. A program that goes on from there, turning a page, keeps the
+page's height and its own offset, as this one does. On a Mac a trackpad goes on turning after the fingers
+lift, so a real one waits for a pause before it turns a second page.
+
+```avin
+import dev.avinlang.ui.{
+  IntSignal, Key, Press, View, app, fullscreen, intSignal, repeating, run, scroll, setFullscreen,
+  stop, text
+}
+
+val Tall = 1200
+val Room = 400
+
+// A page as tall as `Tall`, seen through a window `Room` high.
+page(number: int, offset: IntSignal) -> View =
+  scroll(text(s"Page $number").frame(300, Tall), offset, Room)
+
+main() -> int
+  val number = intSignal(1)
+  val offset = intSignal(0)
+  // Move by `d` points down, or to the next page or the last from the end of this one.
+  val move = (d: int) ->
+    val end = Tall - Room
+    val at = offset.read()
+    if d > 0 and at == end
+      number.set(number.read() + 1)
+      offset.set(0)
+    elif d < 0 and at == 0 and number.read() > 1
+      number.set(number.read() - 1)
+      offset.set(end)
+    else offset.set((at + d).max(0).min(end))
+  var rest = 0.0
+  val onWheel = (dx: real, dy: real) ->
+    rest -= dy
+    val whole = int(rest)
+    rest -= real(whole)
+    if whole != 0 then move(whole)
+    true
+  val onKey = (p: Press) -> p.key match
+    Key.Typed("q") ->
+      stop()
+      true
+    Key.Typed("f") ->
+      if not repeating() then _ = setFullscreen(not fullscreen())
+      true
+    Key.Typed(" ") ->
+      move(if p.shift then -Room else Room)
+      true
+    _ -> false
+  val tree = () -> page(number.read(), offset)
+  run(app("Pages", tree, width = 300, height = Room, onKey = onKey, onWheel = onWheel)) match
+    Ok(_) -> 0
+    Err(message) ->
+      eprintln(message)
+      1
+```
+
+### Full screen
+
+| Function | |
+| --- | --- |
+| `setFullscreen(on)` | Puts the running window over the whole screen, or back in its frame. It answers whether the system took the request, `false` with no window running |
+| `fullscreen()` | Whether the window is over the whole screen now; `false` with none |
+
+The change may come after the call, a Mac's when its animation is over, and the user makes it too, with the
+window's own button. Either way the tree is built again when it has happened, so a tree that reads
+`fullscreen()` follows the window, and `app`'s `onFullscreen: bool -> unit` is called with the new state at
+the start of the next frame, once for each change. There is no window yet while the first tree is built, so a
+program that starts full screen posts the request before `run`: `post(() -> _ = setFullscreen(true))`.
 
 ### Theme and appearance
 
@@ -818,9 +921,11 @@ spawn(() ->
 - Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme-picked
   modifiers `ground(pick)` and `outline(pick)`, `on_change` on `radio`, `radio_group`, `slider` and `tabs`,
   a field's `on_blur`, a button's `enabled` and `button_with`, the SDL events
-  other than keys and the close request (the wheel, the pointer, drops), the application's own
+  other than keys, the wheel and the close request (the pointer, drops), the application's own
   `on_frame`, `on_pause` and `on_resume`, the GPU device and the control socket; each is bound when
   something needs it.
+- The wheel heard by one view, a `scroll` saying that it is at its end, and where in a view a tap was:
+  syslui has none of them for a view made of others.
 - A highlighter written in Avin: an Avin class cannot yet implement a Sysl trait, so a `LineHighlighter`
   comes only from Sysl.
 
@@ -836,9 +941,12 @@ stops.
 
 `avin test` runs the package's tests with no display: trees are drawn on the recording canvas,
 and the tests of the frame loop ask SDL for its dummy video driver, which shows nothing; those of
-`onKey` and `onQuit` push SDL's own key, click and quit events onto its queue. They ask in the program,
+`onKey`, `onWheel` and `onQuit` push SDL's own key, wheel, click and quit events onto its queue. They ask in the program,
 which SDL refuses where the environment names a driver, so run them with `SDL_VIDEO_DRIVER` unset. A test
 that prints compares what it said with `tests/expected/<name>.out`.
+
+`avin test event-tests` runs the tests of the wheel and of held keys, a package of their own: sdl3 has no
+function that makes those events, so a C source beside the tests does, and the `ui` package ships none.
 
 ## License
 

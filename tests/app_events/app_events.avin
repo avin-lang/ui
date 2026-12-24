@@ -169,7 +169,7 @@ keyPassedOn()
   assertEq(selectedWhenHeard.toVector, [""])
   assertEq(d.selected(), "one\ntwo")
 
-@test("Escape reaches onKey with nothing focused, and a plain letter does not")
+@test("Escape reaches onKey with nothing focused, and a plain letter does too")
 escape()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   assertEq(typing(), false)
@@ -190,8 +190,8 @@ escape()
     run(app("escape", () -> ed, frames.ground, width = 320, height = 160, onKey = onKey)).isOk,
     true,
   )
-  assertEq(heard.toVector, [plain(Key.Escape)])
-  assertEq(typingWhenHeard.toVector, [false])
+  assertEq(heard.toVector, [plain(Key.Typed("a")), plain(Key.Escape)])
+  assertEq(typingWhenHeard.toVector, [false, false])
   assertEq(typing(), false)
 
 @test("onQuit answering false keeps the window open, and true lets it close")
