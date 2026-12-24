@@ -6,7 +6,7 @@ module tests.app_tab
 // colour, one a frame.
 import dev.avinlang.ui.{
   Key, Press, View, app, boolSignal, button, checkbox, column, focus, focusNext, focusPrevious,
-  intSignal, run, slider, stop, stringSignal, textField, typing
+  intSignal, row, run, slider, spacer, stop, stringSignal, textField, typing
 }
 
 // Asks SDL for a video driver by name before any window is made.
@@ -29,6 +29,26 @@ private keyEvent(
     down: bool,
 ) -> SdlEvent
 
+@sysl("sh.sysl.sdl3.MouseButton")
+private data MouseButton
+  Left
+  Middle
+  Right
+  X1
+  X2
+  Other(code: int)
+
+@sysl("sh.sysl.sdl3.mouse_button_event")
+private mouseButtonEvent(
+    windowId: long,
+    which: long,
+    button: MouseButton,
+    down: bool,
+    clicks: int,
+    x: real,
+    y: real,
+) -> SdlEvent
+
 @sysl("sh.sysl.sdl3.scancode_from_name")
 private scancodeFromName(name: string) -> Option[int]
 
@@ -46,6 +66,11 @@ private key(name: string, down: bool = true, mods: int = 0)
 private strike(name: string, mods: int = 0)
   key(name, mods = mods)
   key(name, down = false, mods = mods)
+
+// A click of the primary button at `x`, `y`, in points.
+private click(x: real, y: real)
+  for down in [true, false]
+    assertEq(pushEvent(mouseButtonEvent(0, 0, MouseButton.Left, down, 1, x, y)), true)
 
 // Tab and Shift+Tab, as the README gives them to `onKey`.
 private tabbing(p: Press) -> bool =
@@ -151,3 +176,18 @@ movesInOrder()
       focus(4)
     if n == 12 then strike("Return"))
   assertEq(said, [3, 1, 4])
+
+@test("a click calls a cell with an id once and gives it the keyboard, and Tab and Enter go on from there")
+tappableCells()
+  var said: Vector[int] = []
+  val v = row((1..3).map(id ->
+    spacer().background(0x204060).frame(40, 40).onTap(() -> said = said :+ id, id)).toVector)
+  var typed = true
+  play(column([v]), 14, n ->
+    if n == 2 then click(60.0, 20.0)
+    if n == 5 then typed = typing()
+    if n == 6 then strike("Return")
+    if n == 8 then strike("Tab")
+    if n == 10 then strike("Space")
+    if n == 12 then strike("Tab", Shift))
+  assertEq((said, typed), ([2, 2, 3], false))

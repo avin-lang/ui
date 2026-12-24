@@ -46,7 +46,7 @@ boolSignal(v: bool) -> BoolSignal
 stringSignal(v: string) -> StringSignal
 
 // How many writes have happened, to any signal or through `invalidate()`. The frame loop builds
-// the tree again whenever this has moved since the last frame.
+// the tree again whenever this has moved since the last build began.
 @sysl("sh.sysl.ui.writes")
 writes() -> int
 

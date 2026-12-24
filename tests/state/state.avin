@@ -133,6 +133,13 @@ stateValues()
   sum.get()
   sum.get()
   say(computed)
+  // A write the function itself makes does not have it computed again.
+  var runs = 0
+  val writing = derived(() ->
+    runs += 1
+    invalidate()
+    runs)
+  say((writing.get(), writing.get()))
   // A derived value of a derived one, and one of another type.
   val doubled = derived(() -> sum.get() * 2)
   val label: Derived[string] = derived(() -> s"sum ${sum.get()}")

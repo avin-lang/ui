@@ -26,7 +26,9 @@ private appOf(
 
 // An application titled `title`, whose interface is whatever `tree` builds, on a window cleared to
 // the colour `ground` answers, `0xRRGGBB`, and asking for `width` by `height` points. `tree` is
-// called again on every frame after a signal has been written or `invalidate()` called.
+// called again on every frame after a signal has been written or `invalidate()` called. A write made while
+// `tree` runs, or while what it built is drawn, is the next frame's build, so a `tree` that writes on every
+// call is called for every frame.
 //
 // `ground` is asked once a frame, and is the program's own: a fixed colour stays as it is while the
 // text on it follows the theme, so a dark one is unreadable under a light theme. Leave `ground` out
@@ -177,9 +179,9 @@ private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e
 @sysl("sh.sysl.ui_sdl.typing")
 typing() -> bool
 
-// Gives the keyboard to the view whose `id` is `id`, a text field, an editor or a control made with that
-// nonzero `id`. The request is applied once a frame, after that frame's events and before it is drawn, and
-// the view that had the keyboard is told it lost it. Two requests in one frame leave the last, a tap
+// Gives the keyboard to the view whose `id` is `id`, a text field, an editor, a control or a view
+// given `onTap`, made with that nonzero `id`. The request is applied once a frame, after that frame's
+// events and before it is drawn, and the view that had the keyboard is told it lost it. Two requests in one frame leave the last, a tap
 // in the same frame beats the request, a key typed before the request goes to the view that had the
 // keyboard then, and a call from `onKey` takes effect in the frame that heard the
 // key, while one from the window's colour or another callback made while drawing takes effect a
@@ -194,8 +196,9 @@ focus(id: int) -> unit
 @sysl("sh.sysl.ui_sdl.focus_none")
 focusNone() -> unit
 
-// Gives the keyboard to the next view that can have it: the fields, editors and controls with an `id`,
-// in the order the last frame drew them, wrapping round at the end; with none having it, to the first.
+// Gives the keyboard to the next view that can have it: the fields, editors, controls and views given
+// `onTap` with an `id`, in the order the last frame drew them, wrapping round at the end; with none
+// having it, to the first.
 // What a dialog covers is passed over, and the view is scrolled into sight. Tab does nothing until
 // `onKey` gives it this meaning:
 //
@@ -241,7 +244,8 @@ run(a: App) -> Result[unit, string]
   _ = deliverDialogs()
   ran
 
-// End the frame loop after the frame it is in.
+// End the frame loop after the frame it is in, which is drawn, and written to its file where `saveFrame`
+// asked. Called while the first tree is built, it ends the loop after the first frame.
 @sysl("sh.sysl.ui_sdl.stop")
 stop()
 

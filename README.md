@@ -17,12 +17,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  ui { git = "github.com/avin-lang/ui", version = "0.0.10" }
+  ui { git = "github.com/avin-lang/ui", version = "0.0.11" }
 }
 ```
 
-or with `avin add github.com/avin-lang/ui@0.0.10`. ui 0.0.10 needs avin 0.0.82 or later. It names
-`syslui-sdl` 0.3.1 in its own `sysl-dependencies`, which brings syslui 0.3.1 and SDL3, so a program
+or with `avin add github.com/avin-lang/ui@0.0.11`. ui 0.0.11 needs avin 0.0.82 or later. It names
+`syslui-sdl` 0.3.2 in its own `sysl-dependencies`, which brings syslui 0.3.2 and SDL3, so a program
 using it names no Sysl package itself, and is linked with SDL3.
 
 ```text
@@ -70,7 +70,7 @@ reads from the innermost view out: `text("hi").padding(8).panel()` is a padded l
 | `frame(w, h)` | Exactly `w` by `h` |
 | `flex(n = 1)` | `n` shares of a column's leftover height or a row's leftover width; the last link of a chain |
 | `cell(span, offset = 0)` | `span` of a grid's columns after skipping `offset`; the last link of a chain |
-| `onTap(f)` | Calls `f` when tapped |
+| `onTap(f, id = 0)` | Calls `f` when tapped, and with a nonzero `id` [from the keyboard](#any-view-from-the-keyboard) too |
 | `named(name)` | A name a snapshot reports and a tap by key finds; nothing is drawn differently |
 | `restyle(f)` | Drawn, with everything inside it, in the [theme](#the-theme) `f` answers when handed the theme in force around it |
 
@@ -203,6 +203,48 @@ made on its own has its own `id`, and the arrows do nothing. A tap on a control 
 keyboard. `focusNext()` and `focusPrevious()` move it from one view with an `id` to the next in the order
 they are drawn, and an application [gives them to Tab](#keys-closing-font-and-size).
 
+### Any view from the keyboard
+
+`onTap(f, id)` with a nonzero `id` does the same for any view, such as a cell of a board: the moves stop at
+it, Space and Enter call `f`, and a tap calls `f` and gives it the keyboard. Its ring is drawn inside its own
+rectangle, so cells that touch cover none of it. A modifier written after `onTap` draws over the ring, so a
+`border` goes before it. Without an `id` the view is reached by the pointer alone and is drawn as it always
+was.
+
+This board is played with Tab, Shift+Tab and Space, or with the pointer:
+
+```avin
+import dev.avinlang.ui.{
+  Key, Press, State, View, app, column, focusNext, focusPrevious, row, run, spacer, state
+}
+
+val Across = 4
+val Down = 3
+
+// A square that a tap, Space or Enter turns on or off. The ids are 1 to 12.
+cell(lit: State[Vector[bool]], at: int) -> View
+  val flip = () -> lit.update(v -> v.updated(at, not v(at)))
+  val color = if lit.get()(at) then 0xE0B040 else 0x305070
+  spacer().background(color).frame(40, 40).onTap(flip, id = at + 1)
+
+board(lit: State[Vector[bool]]) -> View =
+  column((0..<Down).map(y ->
+    row((0..<Across).map(x -> cell(lit, y * Across + x)).toVector)).toVector)
+
+main() -> int
+  val lit = state(Vector.fill(Across * Down, false))
+  val onKey = (p: Press) ->
+    if p.key != Key.Tab then false
+    else
+      if p.shift then focusPrevious() else focusNext()
+      true
+  run(app("Board", () -> board(lit), width = 160, height = 120, onKey = onKey)) match
+    Ok(_) -> 0
+    Err(message) ->
+      eprintln(message)
+      1
+```
+
 ## Drawings and icons
 
 `path()` answers an empty `Path`, built a step at a time; `icon` shows some paths as one square glyph and
@@ -265,6 +307,11 @@ later is the value the build shows.
 Every `set` is one write, whatever it writes, and `invalidate()` is one more; `writes()` answers how
 many there have been. The frame loop builds the tree again on the frame after the count has moved,
 so a program keeping its state in Avin variables changes them and calls `invalidate()`.
+
+A write made while the tree is being built, or while it is drawn, is built from on the next frame. So a
+function that builds the tree and writes every time it is called is called for every frame, and its window
+never rests. Write only when something has changed. The loop builds the tree once before the first frame and
+again in it, so a program that writes nothing has its tree built twice.
 
 ## The dock
 
@@ -344,11 +391,11 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 | `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. The window behind the tree is the theme's `panel` colour. Nothing is opened |
 | `app(title, tree, ground, …)` | The same with a colour of the program's own behind the tree: `ground: () -> int` answers it, `0xRRGGBB`, once a frame ([below](#theme-and-appearance)) |
 | `typing()` | Whether a view that is typed into has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` for a button, a slider or another control, and with no window running |
-| `focus(id)` | Gives the keyboard to the text field, editor or control made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
+| `focus(id)` | Gives the keyboard to the text field, editor, control or view given `onTap` made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
 | `focusNone()` | Takes the keyboard from whichever view has it, applied as `focus` is, so `typing()` reads `false` afterwards |
 | `focusNext()`, `focusPrevious()` | Gives the keyboard to the next view with an `id`, or the one before, in the order the last frame drew them, wrapping round and passing over what a dialog covers. Applied as `focus` is, each call counting: after `focus(3)`, `focusNext()` is the view after 3 |
 | `run(a)` | Opens the window and runs the frame loop until the window is closed or `stop()` is called; `Err` holds SDL's sentence where the window could not be made |
-| `stop()` | Ends the loop after the frame it is in |
+| `stop()` | Ends the loop after the frame it is in, which is drawn, and written to its file where `saveFrame` asked. Called while the first tree is built, it ends the loop after the first frame |
 | `setTitle(title)` | Retitles the running window; `false` with none |
 | `saveFrame(file)` | Writes the next finished frame to a PNG file |
 
@@ -669,7 +716,8 @@ done.set(true)                      // the next build shows it checked
 
 `derived(f)` is a `Derived[T]` whose `get()` computes `f` when first asked, and again only after
 something has been written since: a state's set, a signal's write, an `invalidate()`. Otherwise it
-answers the value it kept. Derived values may read other derived values.
+answers the value it kept. Derived values may read other derived values. A write `f` itself makes is part of
+computing the value, so `get()` does not compute it again for that one, though the tree is built again.
 
 ### Threads
 

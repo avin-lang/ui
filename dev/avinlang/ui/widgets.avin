@@ -6,7 +6,8 @@ module dev.avinlang.ui
 // A control given an `id` other than zero can have the keyboard, as a text field does: `focus(id)`,
 // `focusNext()`, `focusPrevious()` and a tap give it, a ring shows which control has it, and Space or
 // Enter presses that one, once however long the key is held. The ids are the window's, so no two of its
-// controls, fields and editors share one. A control without an `id` takes no keys.
+// controls, fields and editors share one. A control without an `id` takes no keys. `onTap(f, id)` gives any
+// other view the same, a cell of a board for one, and its `id` is one of the same ids.
 //
 // `onChange` hears the new value after the user changed it, by a tap or a key, when the signal already
 // holds it. A value the program sets is not the user's, so `onChange` is not called for it, nor for

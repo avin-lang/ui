@@ -1,0 +1,230 @@
+module tests.tap_id
+
+// Views given `onTap` with an `id`, which the keyboard reaches as it does a button, on a recording
+// canvas: where the moves go, what Space, Enter and a click do, and where the ring is drawn.
+import dev.avinlang.ui.{
+  Key, Press, Recorder, Rect, State, View, button, checkbox, codeEditor, boolSignal, column,
+  document, recorder, render, row, spacer, state, stringSignal, textField
+}
+
+val Screen = Rect(0, 0, 400, 400)
+
+val Space = Key.Typed(" ")
+
+// A square 20 points a side.
+face() -> View = spacer().background(0x204060).frame(20, 20)
+
+// Three across and two down, touching, with the ids 1 to 6 row by row.
+board(f: (int) -> unit) -> View =
+  column((0..<2).map(y ->
+    row((1..3).map(x ->
+      val id = y * 3 + x
+      face().onTap(() -> f(id), id)).toVector)).toVector)
+
+press(v: View, c: Recorder, k: Key)
+  c.key(Press(k, false, false, false, false))
+  render(v, c, Screen)
+  c.keyUp(k)
+  render(v, c, Screen)
+
+// A press and a release at `(x, y)`, each with its frame, and one frame more.
+click(v: View, c: Recorder, x: int, y: int)
+  c.point(x, y, true)
+  render(v, c, Screen)
+  c.release(x, y)
+  render(v, c, Screen)
+  render(v, c, Screen)
+
+// Draws `v` on a new canvas and gives the keyboard to `id`.
+focused(v: View, id: int) -> Recorder
+  val c = recorder()
+  render(v, c, Screen)
+  c.takeFocus(id)
+  render(v, c, Screen)
+  c
+
+// The ids `count` moves reach from nobody having the keyboard, forwards or back.
+moves(v: View, count: int, back: bool = false) -> Vector[int]
+  val c = recorder()
+  render(v, c, Screen)
+  (0..<count).map(_ ->
+    if back then c.focusPrevious() else c.focusNext()
+    render(v, c, Screen)
+    c.focus()).toVector
+
+// What one frame of `v` draws while `id` has the keyboard, a line for each operation; the places
+// that take the pointer, `hit`, are left out.
+drawn(v: View, id: int) -> Vector[string]
+  val c = focused(v, id)
+  val before = c.dump().lines.toVector.length
+  render(v, c, Screen)
+  c.dump().lines.toVector.drop(before).filter(l -> not l.startsWith("hit "))
+
+mixed() -> View =
+  column([
+    button("a", () -> (), id = 7),
+    face().onTap(() -> (), 3),
+    face().onTap(() -> ()),
+    textField(stringSignal(""), 9),
+    face().onTap(() -> (), 5),
+    checkbox(boolSignal(false), "b", id = 1),
+  ])
+
+@test("the moves stop at a tappable view with an id among buttons and fields, and pass one without")
+tabOrder()
+  assertEq(moves(mixed(), 6), [7, 3, 9, 5, 1, 7])
+  assertEq(moves(mixed(), 6, back = true), [1, 5, 9, 3, 7, 1])
+
+@test("Space and Enter call the function of the view with the keyboard, once each, and no other key does")
+pressed()
+  var said: Vector[int] = []
+  val v = board(id -> said = said :+ id)
+  val c = focused(v, 0)
+  press(v, c, Space)
+  assertEq(said, [])
+  c.takeFocus(2)
+  render(v, c, Screen)
+  press(v, c, Space)
+  press(v, c, Key.Enter)
+  assertEq(said, [2, 2])
+  press(v, c, Key.Typed("x"))
+  press(v, c, Key.Right)
+  assertEq((said, c.focus()), ([2, 2], 2))
+
+@test("a key held down calls the function once")
+heldKey()
+  var count = 0
+  val v = face().onTap(() -> count += 1, id = 1)
+  val c = focused(v, 1)
+  c.keyUp(Space)
+  for i in 0..<5
+    c.key(Press(Space, false, false, false, false))
+    render(v, c, Screen)
+  assertEq(count, 1)
+
+@test("a click calls the function once and gives the view the keyboard, and the moves go on from there")
+clicked()
+  var said: Vector[int] = []
+  val v = board(id -> said = said :+ id)
+  val c = focused(v, 0)
+  click(v, c, 30, 30)
+  assertEq((said, c.focus()), ([5], 5))
+  c.focusNext()
+  render(v, c, Screen)
+  assertEq(c.focus(), 6)
+  press(v, c, Key.Enter)
+  assertEq(said, [5, 6])
+
+@test("the moves go through a board of touching cells row by row, and each cell answers for itself")
+boardOfCells()
+  var said: Vector[int] = []
+  val v = board(id -> said = said :+ id)
+  assertEq(moves(v, 7), [1, 2, 3, 4, 5, 6, 1])
+  for id in 1..6 do press(v, focused(v, id), Space)
+  assertEq(said, [1, 2, 3, 4, 5, 6])
+
+@test("the ring is drawn inside the cell's own rectangle, straight after the cell, and nothing else changes")
+ringInside()
+  val v = board(id -> ())
+  val rest = drawn(v, 0)
+  assertEq(rest.length, 6)
+  for id in 1..6
+    val lines = drawn(v, id)
+    val x = (id - 1) rem 3 * 20
+    val y = (id - 1) / 3 * 20
+    val ring = lines.drop(id).take(2)
+    assertEq(lines.take(id) ++ lines.drop(id + 2), rest)
+    assertEq(ring(0).startsWith(s"stroke ${x + 2},${y + 2} 16x16 "), true)
+    assertEq(ring(1).startsWith(s"stroke $x,$y 20x20 "), true)
+
+@test("a modifier written after onTap draws over the ring, and one written before it under")
+modifierOrder()
+  val under = drawn(column([face().border(0xFF0000).onTap(() -> (), id = 1)]), 1)
+  val over = drawn(column([face().onTap(() -> (), id = 1).border(0xFF0000)]), 1)
+  assertEq(under.length, 4)
+  assertEq(over, [under(0), under(2), under(3), under(1)])
+
+@test("a view that goes while it has the keyboard hears no more keys, and the next move goes to its neighbour")
+removedWhileFocused()
+  var said: Vector[int] = []
+  val cell = (id: int) -> face().onTap(() -> said = said :+ id, id)
+  val fewer = row([cell(1), cell(3)])
+  val all = row([cell(1), cell(2), cell(3)])
+  val next = focused(all, 2)
+  press(fewer, next, Key.Enter)
+  assertEq(said, [])
+  next.focusNext()
+  render(fewer, next, Screen)
+  assertEq(next.focus(), 3)
+  val previous = focused(all, 2)
+  render(fewer, previous, Screen)
+  previous.focusPrevious()
+  render(fewer, previous, Screen)
+  assertEq(previous.focus(), 1)
+  // The view stays and only its id goes: the keys leave it, and a click still calls it.
+  val c = focused(all, 2)
+  val nameless = row([cell(1), face().onTap(() -> said = said :+ 20), cell(3)])
+  press(nameless, c, Space)
+  assertEq(said, [])
+  click(nameless, c, 30, 10)
+  assertEq((said, c.focus()), ([20], 0))
+
+@test("with no id, or an id of 0, a view is drawn as before, takes no keys, and a click calls it and drops the keyboard")
+noId()
+  var count = 0
+  for v in [face().onTap(() -> count += 1), face().onTap(() -> count += 1, id = 0)]
+    count = 0
+    assertEq(drawn(v, 0), drawn(face(), 0))
+    assertEq(moves(v, 2), [0, 0])
+    val both = row([face().onTap(() -> (), id = 1), v])
+    val c = focused(both, 1)
+    click(both, c, 30, 10)
+    assertEq((count, c.focus()), (1, 0))
+    press(both, c, Space)
+    press(both, c, Key.Enter)
+    assertEq(count, 1)
+
+@test("a tappable view inside another is a place of its own, and its click and keys are not the outer one's")
+nested()
+  var said: Vector[string] = []
+  val inner = face().onTap(() -> said = said :+ "inner", id = 2)
+  val v = column([column([inner, face()]).onTap(() -> said = said :+ "outer", id = 1)])
+  val c = focused(v, 0)
+  click(v, c, 10, 10)
+  assertEq((said, c.focus()), (["inner"], 2))
+  press(v, c, Space)
+  assertEq(said, ["inner", "inner"])
+  click(v, c, 10, 30)
+  assertEq((said, c.focus()), (["inner", "inner", "outer"], 1))
+
+@test("an editor takes onTap with an id too, a place of its own beside the editor's")
+tappableEditor()
+  var count = 0
+  val d = document("ab")
+  val v = codeEditor(d, 1, width = 200, rows = 3).onTap(() -> count += 1, id = 2)
+  assertEq(moves(v, 4).sorted, [1, 1, 2, 2])
+  val c = focused(v, 2)
+  press(v, c, Key.Enter)
+  assertEq((count, d.text()), (1, "ab"))
+
+// The board of the README: squares over a state, played with the moves and Space.
+cell(lit: State[Vector[bool]], at: int) -> View
+  val flip = () -> lit.update(v -> v.updated(at, not v(at)))
+  spacer()
+    .background(if lit.get()(at) then 0xE0B040 else 0x305070)
+    .frame(40, 40)
+    .onTap(flip, id = at + 1)
+
+@test("a board built again after every flip keeps the keyboard where it was")
+boardRebuilt()
+  val lit = state(Vector.fill(6, false))
+  val build = () ->
+    column((0..<2).map(y -> row((0..<3).map(x -> cell(lit, y * 3 + x)).toVector)).toVector)
+  val c = recorder()
+  render(build(), c, Screen)
+  for i in 1..6
+    c.focusNext()
+    render(build(), c, Screen)
+    if i rem 2 == 0 then press(build(), c, Space)
+  assertEq(c.focus(), 6)
+  assertEq(lit.get(), [false, true, false, true, false, true])

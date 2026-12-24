@@ -6,7 +6,7 @@ module tests.app_ground
 // same.
 import avin.fs
 import avin.math.{exp, log}
-import dev.avinlang.ui.{App, Theme, View, app, invalidate, post, run, saveFrame, stop, text}
+import dev.avinlang.ui.{App, Theme, View, app, invalidate, run, saveFrame, stop, text}
 
 // Asks SDL for a video driver by name before any window is made.
 @sysl("sh.sysl.sdl3.set_hint")
@@ -28,8 +28,7 @@ private picture(
     building(builds)
     if builds == at then saveFrame(file)
     if builds > at then stop()
-    // Asked for from the next frame: a write made while the tree is built belongs to that build.
-    post(() -> invalidate())
+    invalidate()
     text("ground")
   assertEq(run(made(tree)).isOk, true)
   val bytes = fs.readBytes(file).ok.get.toVector

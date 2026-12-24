@@ -38,8 +38,11 @@ trait View
   weight() -> int
   // Take `span` of a grid's columns, after skipping `offset`. The last link of a chain.
   cell(span: int, offset: int = 0) -> View
-  // Call `f` when this view is tapped.
-  onTap(f: () -> unit) -> View
+  // Call `f` when this view is tapped. With an `id` other than zero the keyboard reaches the view too, as
+  // it does a button: `focusNext()` stops at it, Space and Enter call `f`, and a tap gives it the keyboard.
+  // The ring that shows it is drawn inside this view's own rectangle, and a modifier written after
+  // `onTap` draws over the ring, so a `border` goes before it. The ids are the window's, one to a view.
+  onTap(f: () -> unit, id: int = 0) -> View
   // A stable name, which a snapshot reports and a tap by key finds.
   named(name: string) -> View
   // Draw this and everything inside it in the theme `f` answers, handed the theme in force around

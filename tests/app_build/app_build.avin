@@ -1,0 +1,145 @@
+module tests.app_build
+
+// Which writes build the tree again, and what `stop()` finishes, on a real window loop run on SDL's
+// dummy video driver, which shows nothing. The window's colour is asked for once a frame, so the calls
+// to `ground` count the frames. The loop builds the tree once before the first frame and again in it, so
+// a program that writes nothing has two builds, and frame n draws build n + 1 while each build writes.
+import avin.fs
+
+import dev.avinlang.ui.{
+  View, app, boolSignal, button, checkbox, column, component, intSignal, invalidate, post, root,
+  run, saveFrame, slider, state, stop, switch, text, writes
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+// Runs `tree` in a window until something stops it, and answers how many frames it drew. `script` runs
+// with each frame's number as the frame is drawn.
+private frames(tree: () -> View, script: int -> unit = n -> ()) -> int
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var frame = 0
+  val ground = () ->
+    frame += 1
+    script(frame)
+    0x202020
+  assertEq(run(app("build", tree, ground, width = 200, height = 120)).isOk, true)
+  frame
+
+// Keeps the loop drawing, though nothing is written, until frame `last`.
+private awake(last: int) -> int -> unit = n ->
+  if n == last then stop() else post(() -> ())
+
+// Whether `file` is a PNG file with something in it.
+private isPng(file: string) -> bool = fs.readBytes(file).ok match
+  Some(bytes) -> bytes.length > 8 and bytes(1) == 0x50 and bytes(2) == 0x4E and bytes(3) == 0x47
+  None -> false
+
+@test("a tree function that calls invalidate() on every build is called for every frame")
+invalidateEveryBuild()
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    invalidate()
+    if builds == 5 then stop()
+    text(s"$builds")
+  val drawn = frames(tree)
+  assertEq((drawn, builds), (4, 5))
+
+@test("a state or a signal set while the tree is built is what the next build reads")
+setWhileBuilding()
+  val n = state(0)
+  var seen: Vector[int] = []
+  _ = frames(() ->
+    val now = n.get()
+    seen = seen :+ now
+    if now < 3 then n.set(now + 1) else stop()
+    text(s"$now"))
+  assertEq(seen, [0, 1, 2, 3])
+  val s = intSignal(0)
+  seen = []
+  _ = frames(() ->
+    val now = s.read()
+    seen = seen :+ now
+    if now < 3 then s.set(now + 1) else stop()
+    text(s"$now"))
+  assertEq(seen, [0, 1, 2, 3])
+
+@test("one write while the tree is built is one build more, and then none")
+oneWrite()
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    if builds == 2 then invalidate()
+    text("once")
+  val drawn = frames(tree, awake(8))
+  assertEq((drawn, builds), (8, 3))
+
+@test("one write while the tree is drawn is one build more, and then none")
+oneWriteDrawing()
+  var builds = 0
+  val tree = () ->
+    builds += 1
+    text("once")
+  val drawn = frames(tree, n ->
+    if n == 3 then invalidate()
+    awake(8)(n))
+  assertEq((drawn, builds), (8, 3))
+
+@test("components, states and the controls over them write nothing while they are built")
+buildingWritesNothing()
+  var builds = 0
+  val on = state(false)
+  val build = root(() -> component(c ->
+    val count = c.state(0)
+    column([
+        text(s"${count.get()}"),
+        button("Add", () -> count.update(n -> n + 1), id = 1),
+        switch(on),
+        checkbox(boolSignal(true), "b"),
+        slider(count, 0, 10, 100),
+        text("cell").onTap(() -> (), id = 2),
+    ])))
+  val before = writes()
+  assertEq(frames(() ->
+    builds += 1
+    build(), awake(8)), 8)
+  assertEq((builds, writes()), (2, before))
+
+@test("saveFrame() and then stop() in the first build draw that frame and write it")
+saveThenStop()
+  val dir = fs.createTempDir("ui-build").ok.get
+  val file = s"$dir/frame.png"
+  var builds = 0
+  val drawn = frames(() ->
+    builds += 1
+    saveFrame(file)
+    stop()
+    text("saved"))
+  assertEq((drawn, builds, isPng(file)), (1, 2, true))
+  assertEq(fs.removeDirAll(dir).isOk, true)
+
+@test("saveFrame() and then stop() in a later build draw that frame and write it")
+saveThenStopLater()
+  val dir = fs.createTempDir("ui-build").ok.get
+  val file = s"$dir/frame.png"
+  var builds = 0
+  val drawn = frames(() ->
+    builds += 1
+    invalidate()
+    if builds == 3
+      saveFrame(file)
+      stop()
+    text(s"$builds"))
+  assertEq((drawn, builds, isPng(file)), (2, 3, true))
+  assertEq(fs.removeDirAll(dir).isOk, true)
+
+@test("stop() in the first build ends the loop after one frame, with nothing saved")
+stopAtOnce()
+  var builds = 0
+  val drawn = frames(() ->
+    builds += 1
+    stop()
+    text("bye"))
+  assertEq((drawn, builds), (1, 2))
