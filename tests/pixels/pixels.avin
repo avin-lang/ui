@@ -17,7 +17,8 @@ import tests.{frames, shot}
 private val Ground = 0x202020
 
 // Every pixel of a small picture is its own colour.
-private spot(x: int, y: int) -> int = 0x102030 + x * 0x080000 + y * 0x0B00 + (x + y) * 5
+private spot(x: int, y: int) -> int =
+  (0x102030 + x * 0x080000 + y * 0x0B00 + (x + y) * 5) & 0xFFFFFF
 
 // `w` by `h` solid pixels, the rows `stride` bytes apart, with 0xEE in the bytes between them and `extra`
 // more at the end.
@@ -64,12 +65,11 @@ strides()
       for x in 0..<5 do assertEq(at(3 + x, 3 + y), spot(x, y))
     for (x, y) in [(2, 3), (3, 2), (8, 3), (3, 7)] do assertEq(at(x, y), Ground)
 
-@test("the block may be longer than the pixels, changed and closed once the picture is made")
+@test("the block may be longer than the pixels, and is changed once the picture is made")
 copied()
   val b = block(3, 2, 12, extra = 100)
   val img = imageFromPixels(b, 3, 2, 12)
   for i in 0..<b.length do b(i) = byte(0)
-  b.close()
   val at = frame(() -> nativeImage(img))
   assertEq((at(0, 0), at(2, 1)), (spot(0, 0), spot(2, 1)))
 

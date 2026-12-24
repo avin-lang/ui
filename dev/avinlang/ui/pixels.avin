@@ -17,7 +17,7 @@ private imageFromArgb32(bytes: Array[byte], width: int, height: int, stride: int
 // colour, and in memory blue, green, red, alpha. An image surface of Cairo's in its ARGB32 format is laid
 // out like this, and is flushed before its data is read.
 //
-// The pixels are copied, so `pixels` may be changed or closed as soon as this returns. The bytes between
+// The pixels are copied, so `pixels` may be used for the next page as soon as this returns. The bytes between
 // the end of a row and the start of the next are not looked at, and the last row may come without them.
 //
 // A side that is not positive or is over 32767, a stride shorter than a row, fewer bytes than the rows

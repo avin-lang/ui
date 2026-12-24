@@ -160,10 +160,10 @@ private paged(tall: int, steps: Vector[(real, real)], once: bool = true) -> Vect
   val ground = frames(4 * steps.length + 4, n ->
     if n == 1 then pointAt(20.0, 20.0)
     val step = n / 4 - 1
-    if n % 4 == 0 and step < steps.length
+    if n rem 4 == 0 and step < steps.length
       val (x, y) = steps(step)
       if x == 0.0 and y == 0.0 then rest() else wheel(x, y)
-    if n % 4 == 3 and step >= 0 then seen.append((number.read(), offset.read())))
+    if n rem 4 == 3 and step >= 0 then seen.append((number.read(), offset.read())))
   assertEq(run(app("pages", tree, ground, width = 320, height = 100)).isOk, true)
   seen.toVector
 

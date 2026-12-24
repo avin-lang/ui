@@ -83,13 +83,13 @@ whichView()
   val seen = Buffer[(int, bool)]()
   val ground = frames(26, n ->
     val i = n / 4
-    if n % 4 == 1
+    if n rem 4 == 1
       if i < 4 then focus(i + 1)
       if i == 4 then focusNone()
-    if n % 4 == 0 and i >= 1 and i <= 5 then seen.append((focused(), typing())))
+    if n rem 4 == 0 and i >= 1 and i <= 5 then seen.append((focused(), typing())))
   assertEq(run(app("focus", () -> v, ground, width = 300, height = 200)).isOk, true)
-  assertEq(seen.toVector.map(_._1), [1, 2, 3, 4, 0])
-  assertEq(seen.toVector.map(_._2), [true, false, true, true, false])
+  assertEq(seen.toVector.map(_.0), [1, 2, 3, 4, 0])
+  assertEq(seen.toVector.map(_.1), [true, false, true, true, false])
 
 @test("Space turns a page unless a control has the keyboard")
 spaceLeft()

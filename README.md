@@ -359,7 +359,7 @@ pixels each way. At a density between whole numbers it is resampled.
 `imageFromPixels(pixels, width, height, stride)` makes a picture of pixels in memory, a `ByteView` (or a
 `MutByteView` or `ByteBlock`) of `avin.c`, whose rows begin `stride` bytes apart. A pixel is a 32-bit
 number in the machine's own order, `0xAARRGGBB`, each colour already multiplied by the alpha: what Cairo's
-ARGB32 image surfaces hold, once flushed. The pixels are copied, so the view may be closed right after.
+ARGB32 image surfaces hold, once flushed. The pixels are copied, so one block of memory does for page after page.
 Sizes that cannot be right stop the program with a message that says which. `img.replacePixels(pixels, stride)`
 puts new ones of the same width and height into a picture and asks for a frame.
 
@@ -391,7 +391,6 @@ draw(w: int, h: int) -> Image
       val edge = x == 0 or y == 0 or x == w - 1 or y == h - 1
       for i in 0..<4 do pixels((y * w + x) * 4 + i) = byte(if i == 3 or not edge then 0xFF else 0)
   val next = imageFromPixels(pixels, w, h, w * 4)
-  pixels.close()
   shown.foreach(old -> old.close())
   shown = Some(next)
   next
