@@ -10,8 +10,8 @@ import avin.threads.{Atomic, Channel, sleep, spawn, spawnOnMain}
 import avin.time.{Duration, micros, millis, monotonic, seconds}
 
 import dev.avinlang.ui.{
-  View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post, redraw, run,
-  saveFile, saveFrame, setTitle, state, stop, stringSignal, text, textField, typing
+  Press, View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post, redraw,
+  run, saveFile, saveFrame, setTitle, state, stop, stringSignal, text, textField, typing
 }
 
 // Asks SDL for a video driver by name before any window is made.
@@ -357,7 +357,7 @@ keyRepeats()
       until(() -> heard.load() == i)
       sleep(millis(33))
     stop())
-  val onKey = p ->
+  val onKey = (p: Press) ->
     _ = heard.add(1)
     true
   assertEq(run(app("keys", plain, counted, width = 120, height = 80, onKey = onKey)).isOk, true)
