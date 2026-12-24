@@ -1,0 +1,147 @@
+module dev.avinlang.ui
+
+// Ctrl-C and the terminate signal while a window runs. The first is a request to close, heard by
+// `onQuit` as the window's close button is. The process ends by the signal, as a program without a
+// window does, where the request has not been heard within `Moment`, which means a callback is still
+// running, or where another signal arrives while the window is still there.
+//
+// The handler that runs as a signal arrives is Sysl's, and only counts it. A lightweight thread looks
+// at the counts, so it goes on looking while the main thread is held by a callback.
+
+import avin.process
+import avin.signal.{Interrupt, Terminate}
+import avin.threads.{Atomic, Channel, Mutex, spawn}
+import avin.time.{Duration, millis}
+
+// How often the thread looks for a signal, and how often once one has arrived.
+private val Idle: Duration = millis(100)
+private val Asked: Duration = millis(20)
+
+// How many looks a request to close may go unheard: two seconds of them. They are counted, not timed,
+// so a program stopped with Ctrl-Z and continued later has the rest of its two seconds.
+private val Moment = 100
+
+@sysl("sysl.signal.Watch")
+private class SignalWatch
+  take() -> bool
+
+@sysl("sysl.signal.watch")
+private watchSignal(sig: int) -> Result[SignalWatch, SignalError]
+
+// Gives `sig` its usual action, ending the program; refused while anything watches it.
+@sysl("sysl.signal.restore_default")
+private restoreDefault(sig: int) -> Result[unit, SignalError]
+
+@sysl("sysl.fs.IoError")
+private data SignalError
+  NotFound
+  PermissionDenied
+  AlreadyExists
+  NotADirectory
+  IsADirectory
+  DirectoryNotEmpty
+  TooManyOpenFiles
+  NoSpaceLeft
+  Interrupted
+  NotOpen
+  NotPermitted
+  InvalidUtf8(offset: long)
+  NoAttribute
+  Other(code: int)
+
+@sysl("sh.sysl.sdl3.EVENT_QUIT")
+private val QuitEvent: long
+
+@sysl("sh.sysl.sdl3.user_event_of")
+private eventOf(kind: long, code: int) -> SdlEvent
+
+// Puts `e` on SDL's queue, which any thread may do and which wakes a window that sleeps; `false`
+// before SDL has started.
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+// Whether the frame loop has heard a request to close since the last signal asked for one.
+private val quitHeard = Atomic(false)
+
+// The watches of the two signals, both gone once the window has closed.
+private class Watches(var interrupt: Option[SignalWatch], var terminate: Option[SignalWatch])
+  private var open = true
+
+  // The signal that has arrived since the last look and is the window's to answer.
+  arrived() -> Option[int]
+    var sig: Option[int] = None
+    if took(interrupt)
+      interrupt = None
+      if restoreDefault(Interrupt).isOk then sig = Some(Interrupt)
+      interrupt = watchSignal(Interrupt).ok
+    if took(terminate)
+      terminate = None
+      if restoreDefault(Terminate).isOk then sig = Some(Terminate)
+      terminate = watchSignal(Terminate).ok
+    sig
+
+  // Closes the watch where its signal has arrived: only with it closed does `restoreDefault` say
+  // whether the program watches the signal too, which leaves the signal to the program.
+  private took(watch: Option[SignalWatch]) -> bool = watch match
+    Some(w) ->
+      val came = w.take()
+      if came then w.close()
+      came
+    None -> false
+
+  // Leaves both signals as they were before the window, for good.
+  close()
+    open = false
+    unwatch()
+
+  // Ends the process by `sig`, unless the window has closed meanwhile or the program has begun to
+  // watch the signal itself.
+  endBy(sig: int)
+    if open
+      unwatch()
+      if restoreDefault(sig).isOk then _ = process.signal(process.pid(), sig)
+      interrupt = watchSignal(Interrupt).ok
+      terminate = watchSignal(Terminate).ok
+
+  private unwatch()
+    interrupt.foreach(w -> w.close())
+    terminate.foreach(w -> w.close())
+    interrupt = None
+    terminate = None
+
+// Starts watching for the two signals, before SDL would take them for itself, and answers what stops
+// it. A signal that has been stopped being watched does what it did before.
+private watchForSignals() -> () -> unit
+  val watches = Mutex(Watches(watchSignal(Interrupt).ok, watchSignal(Terminate).ok))
+  val closed = Channel[unit]()
+  quitHeard.store(false)
+  _ = spawn(() -> lookForSignals(watches, closed))
+  () ->
+    watches.with(w -> w.close())
+    closed.close()
+
+private lookForSignals(watches: Mutex[Watches], closed: Channel[unit])
+  var asked: Option[int] = None
+  var unsent = false
+  var looks = 0
+  var open = true
+  while open
+    val wait = if asked.isDefined and not quitHeard.load() then Asked else Idle
+    select
+      closed.receive() as _ -> open = false
+      after wait ->
+        watches.with(w -> w.arrived()) match
+          Some(sig) ->
+            if asked.isDefined then watches.with(w -> w.endBy(sig))
+            asked = Some(sig)
+            unsent = true
+            looks = 0
+            quitHeard.store(false)
+          None -> ()
+        if unsent then unsent = not pushEvent(eventOf(QuitEvent, 0))
+        asked match
+          Some(sig) ->
+            if not quitHeard.load()
+              looks += 1
+              if looks > Moment then watches.with(w -> w.endBy(sig))
+          None -> ()

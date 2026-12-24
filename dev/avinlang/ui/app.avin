@@ -165,7 +165,9 @@ private keyPress(scancode: int, code: long, mods: int) -> Option[Press]
 // Whether the application has dealt with `e`, which syslui-sdl asks of every event before it looks at
 // it itself: a key that `onKey` takes, or a close that `onQuit` refuses.
 private heard(e: SdlEvent, onKey: Press -> bool, onQuit: () -> bool) -> bool = e.kind() match
-  SdlEventKind.Quit -> not onQuit()
+  SdlEventKind.Quit ->
+    quitHeard.store(true)
+    not onQuit()
   SdlEventKind.KeyDown ->
     keyPress(e.keyScancode(), e.keyCode(), e.keyMod()) match
       Some(p) -> onKey(p)
@@ -230,7 +232,9 @@ private runLoop(a: App) -> Result[unit, string]
 
 // Open the window and run its frame loop until the window is closed or `stop()` is called, then run
 // the work still waiting for the main thread and the file dialogs' answers that have landed. Answers SDL's own sentence where the window or its
-// renderer could not be made. The window runs on the main thread's own code, whose frames run the
+// renderer could not be made. Ctrl-C at the terminal and the terminate signal ask the window to close, and
+// end the program where `onQuit` has not heard them within about two seconds or a second one arrives; a
+// program that watches such a signal itself keeps it. The window runs on the main thread's own code, whose frames run the
 // threads pinned to it; called on another thread, or on a pinned one, `run` stops the program. A
 // pinned thread still parked when `run` returns stays parked, and runs again whenever the main thread
 // next runs the main scheduler.
@@ -239,9 +243,11 @@ run(a: App) -> Result[unit, string]
     fail("a window runs on the main thread, and `run` was called on another")
   if isPinnedToMain()
     fail("a window runs in the main thread's own code, which runs the threads pinned to it, and `run` was called on a pinned thread")
+  val unwatch = watchForSignals()
   val ran = runLoop(a)
   handlePosted()
   _ = deliverDialogs()
+  unwatch()
   ran
 
 // End the frame loop after the frame it is in, which is drawn, and written to its file where `saveFrame`

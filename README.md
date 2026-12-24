@@ -460,6 +460,36 @@ and call `stop()` itself. The default answers `true`.
 `font` is the font file every text is drawn in, or `""` for one the machine has (Arial on a Mac), and
 `size` the text size in points; both are syslui-sdl's defaults when left out.
 
+### Ctrl-C at the terminal
+
+Ctrl-C asks the window to close as its close button does, so `onQuit` can save the program's work. A
+callback that never returns keeps `onQuit` from hearing it, and then the program ends all the same:
+
+```avin
+import dev.avinlang.ui.{app, button, run}
+
+main()
+  val tree = () -> button("Count", () ->
+    var n = 1
+    while n > 0 do n = n rem 10 + 1)
+  println(run(app("Stuck", tree)))
+```
+
+- **A request not heard within about two seconds ends the program**, by the signal, as Ctrl-C ends a
+  program without a window: nothing is printed, no exit hook runs, and the shell sees the usual status.
+- **A second Ctrl-C ends it at once**, whether the first was heard or not, so it also ends a program whose
+  `onQuit` answered `false` or never returns.
+- **A program that has heard the request is not hurried**: `onQuit` may take as long as saving takes, and
+  one that answers `false` to ask the user first keeps its window open for as long as they think.
+- **The terminate signal, which `kill` sends, does the same.** A terminal that is closed ends the program
+  at once, without asking `onQuit`.
+- **A program that watches either signal itself**, with `signal.watch` of `avin.signal`, keeps it: the
+  window is not asked to close, and nothing ends the program but the program. Once `run` has returned,
+  and in a program that never calls it, both signals do what they did before.
+- While a window is open a lightweight thread of the package's own looks for the two signals. It sleeps
+  between looks, so a callback that waits for ever on a channel is not reported as a
+  [deadlock](https://avinlang.dev/spec/threads/#deadlock); Ctrl-C ends it.
+
 ### Theme and appearance
 
 `theme: () -> Theme` answers the [theme](#the-theme) the whole tree is drawn in, and is asked each
