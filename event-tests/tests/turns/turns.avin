@@ -1,0 +1,130 @@
+module tests.turns
+
+// The wheel and a key held down, on a real window loop run on SDL's dummy video driver, which shows
+// nothing. What is pushed during frame n is heard in frame n + 1, and the frame number comes from counting
+// the calls to the window's colour, one a frame.
+import dev.avinlang.ui.{
+  IntSignal, Key, Press, View, app, column, intSignal, repeating, run, scroll, spacer, stop, text
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+@sysl("sh.sysl.sdl3.key_from_scancode")
+private keyFromScancode(scancode: int) -> long
+
+@c("bool push_wheel(double x, double y)")
+private pushWheel(x: real, y: real) -> bool
+
+@c("bool push_motion(double x, double y)")
+private pushMotion(x: real, y: real) -> bool
+
+@c("bool push_key(int32_t scancode, int64_t key, bool down, bool repeat)")
+private pushKey(scancode: int, key: long, down: bool, again: bool) -> bool
+
+private wheel(x: real, y: real) = assertEq(pushWheel(x, y), true)
+
+private pointAt(x: real, y: real) = assertEq(pushMotion(x, y), true)
+
+private key(name: string, down: bool = true, again: bool = false)
+  val sc = scancodeFromName(name).get
+  assertEq(pushKey(sc, keyFromScancode(sc), down, again), true)
+
+// A window colour that runs `script` with each frame's number, and stops the loop at frame `last`.
+private frames(last: int, script: int -> unit) -> () -> int
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var frame = 0
+  () ->
+    frame += 1
+    script(frame)
+    if frame == last then stop()
+    0x202020
+
+// Sixty lines in a window 100 points high, at the top of the window.
+private rows(offset: IntSignal) -> View =
+  scroll(column((0..<60).map(i -> text(s"$i")).toVector), offset, 100)
+
+@test("onWheel hears points in the direction the content moves, and fractions as they are")
+wheelPoints()
+  val heard = Buffer[(real, real)]()
+  val ground = frames(5, n ->
+    if n == 2
+      wheel(0.0, -1.0)
+      wheel(1.0, 0.0)
+      wheel(0.0, 0.0078125))
+  val onWheel = (dx: real, dy: real) ->
+    heard.append((dx, dy))
+    false
+  assertEq(run(app("wheel", () -> spacer(), ground, onWheel = onWheel)).isOk, true)
+  assertEq(heard.toVector, [(0.0, -40.0), (-40.0, 0.0), (0.0, 0.3125)])
+
+@test("onWheel comes before a scroll: false moves it by as many points, and true leaves it")
+wheelAndScroll()
+  val offset = intSignal(0)
+  val offsets = Buffer[int]()
+  var use = false
+  var total = 0.0
+  val ground = frames(14, n ->
+    if n == 2
+      pointAt(20.0, 20.0)
+      wheel(0.0, -2.0)
+    if n == 5
+      offsets.append(offset.read())
+      use = true
+      wheel(0.0, -1.0)
+    if n == 8
+      offsets.append(offset.read())
+      use = false
+      pointAt(20.0, 190.0)
+      wheel(0.0, -1.0)
+    if n == 11 then offsets.append(offset.read()))
+  val onWheel = (dx: real, dy: real) ->
+    total += dy
+    use
+  assertEq(
+    run(app(
+      "scroll",
+      () -> rows(offset),
+      ground,
+      width = 320,
+      height = 200,
+      onWheel = onWheel,
+    )).isOk,
+    true,
+  )
+  // The last turn was over no scroll, and `onWheel` heard it all the same.
+  assertEq(offsets.toVector, [80, 80, 80])
+  assertEq(total, -160.0)
+
+@test("with no onWheel a scroll moves as far as onWheel would have been told")
+wheelDefault()
+  val offset = intSignal(0)
+  val ground = frames(5, n ->
+    if n == 2
+      pointAt(20.0, 20.0)
+      wheel(0.0, -1.0))
+  assertEq(run(app("default", () -> rows(offset), ground, width = 320, height = 200)).isOk, true)
+  assertEq(offset.read(), 40)
+
+@test("a held key is heard again, and repeating() tells it from the first")
+heldKeys()
+  val heard = Buffer[(Key, bool)]()
+  val ground = frames(6, n ->
+    if n == 2
+      key("F")
+      key("F", again = true)
+      key("F", again = true)
+      key("F", down = false)
+      key("F")
+      key("Down", again = true))
+  val onKey = (p: Press) ->
+    heard.append((p.key, repeating()))
+    true
+  assertEq(run(app("held", () -> spacer(), ground, onKey = onKey)).isOk, true)
+  val f = Key.Typed("f")
+  assertEq(heard.toVector, [(f, false), (f, true), (f, true), (f, false), (Key.Down, true)])
+  assertEq(repeating(), false)
