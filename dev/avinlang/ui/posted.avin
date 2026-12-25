@@ -49,7 +49,9 @@ class Inbox[T: Sendable, R: Sendable] private (private val box: Mailbox[T, R])
   // would never end, so there it stops the program.
   ask(message: T) -> R
     if isMainThread() and not isPinnedToMain()
-      fail("an inbox was asked from the main thread, which would wait for itself to handle the message")
+      fail(
+        "an inbox was asked from the main thread, which would wait for itself to handle the message"
+      )
     send(message).await()
 
 impl[T: Sendable, R: Sendable] Sendable for Inbox[T, R]

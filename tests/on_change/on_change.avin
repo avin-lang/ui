@@ -22,7 +22,9 @@ focused(v: View, id: int) -> Recorder
   render(v, c, Screen)
   c
 
-@test("a tap and a key on a checkbox and a switch call onChange with the value the signal then holds")
+@test(
+  "a tap and a key on a checkbox and a switch call onChange with the value the signal then holds"
+)
 toggles()
   val on = boolSignal(false)
   var heard: Vector[(bool, bool)] = []

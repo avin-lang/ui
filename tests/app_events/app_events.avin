@@ -99,7 +99,9 @@ private cmd(letter: string) -> Press = Press(Key.Typed(letter), false, false, fa
 
 private plain(k: Key) -> Press = Press(k, false, false, false, false)
 
-@test("a Command chord reaches onKey while an editor is focused, and `true` keeps it from the editor")
+@test(
+  "a Command chord reaches onKey while an editor is focused, and `true` keeps it from the editor"
+)
 chordWhileEditing()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   val d = document("one\ntwo")

@@ -32,7 +32,9 @@ addsOne()
 private wordAt(bytes: Vector[byte], at: int) -> int =
   bytes.drop(at).take(4).foldLeft(0, (n, b) -> n * 256 + (int(b) & 0xFF))
 
-@test("a frame saved under the dummy driver is one pixel to a point, and the system's theme is light")
+@test(
+  "a frame saved under the dummy driver is one pixel to a point, and the system's theme is light"
+)
 savedFrame()
   assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
   val dir = fs.createTempDir("ui-screenless").ok.get

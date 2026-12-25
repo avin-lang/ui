@@ -132,10 +132,8 @@ events()
   // A callback's trees outlive it: the view a callback built is tapped afterwards.
   var later: Vector[View] = []
   _ = tap(
-    button(
-      "make",
-      () -> later = later :+ button("made", () -> inner += 100).named("made"),
-    ).named("make"),
+    button("make", () -> later = later :+ button("made", () -> inner += 100).named("made"))
+      .named("make"),
     "make",
     Screen,
   )

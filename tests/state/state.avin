@@ -12,7 +12,9 @@ data Point(x: int, y: int)
 
 class Box(var n: int)
 
-@test("a state is read, set and updated, each set one write, and a derived value follows the writes")
+@test(
+  "a state is read, set and updated, each set one write, and a derived value follows the writes"
+)
 stateValues()
   // get, set and update, at the bounds of an int.
   val n = state(0)

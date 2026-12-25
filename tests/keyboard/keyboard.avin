@@ -60,7 +60,9 @@ tabOrder()
 backTabOrder()
   assertEq(moves(mixed(), 10, back = true), [3, 1, 6, 5, 4, 7, 2, 9, 3, 1])
 
-@test("a tree with no id in it gives the keyboard to nobody, and one with a single id keeps it there")
+@test(
+  "a tree with no id in it gives the keyboard to nobody, and one with a single id keeps it there"
+)
 fewIds()
   assertEq(moves(column([button("a", () -> ()), text("b")]), 2), [0, 0])
   assertEq(moves(column([]), 1), [0])
@@ -193,7 +195,9 @@ arrowsInGroup()
   press(w, focused(w, 1), Key.Down)
   assertEq(kept.get(), 2)
 
-@test("a tap on a control with an id gives it the keyboard, and one without an id leaves nobody with it")
+@test(
+  "a tap on a control with an id gives it the keyboard, and one without an id leaves nobody with it"
+)
 tapFocuses()
   val v = column([button("a", () -> (), id = 1), button("b", () -> ())])
   val c = focused(v, 0)
@@ -203,7 +207,9 @@ tapFocuses()
   render(v, c, Screen)
   assertEq(c.focus(), 1)
 
-@test("Enter in a field is the field's, and the button it moves the keyboard to is not pressed by it")
+@test(
+  "Enter in a field is the field's, and the button it moves the keyboard to is not pressed by it"
+)
 enterMovesOn()
   var entered = 0
   var saved = 0
@@ -238,7 +244,9 @@ tabThenEnter()
   render(form, c, Screen)
   assertEq(saved, true)
 
-@test("a control without the keyboard is drawn as one without an id, and the ring marks the one with it")
+@test(
+  "a control without the keyboard is drawn as one without an id, and the ring marks the one with it"
+)
 ringOnFocus()
   val with = column([button("a", () -> (), id = 1), checkbox(boolSignal(true), "b", id = 2)])
   val without = column([button("a", () -> ()), checkbox(boolSignal(true), "b")])

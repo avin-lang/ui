@@ -161,7 +161,9 @@ notCharacters()
     ],
   )
 
-@test("a field or an editor being typed into keeps its characters from onKey, and a button does not")
+@test(
+  "a field or an editor being typed into keeps its characters from onKey, and a button does not"
+)
 whileTyping()
   val views = [
     textField(stringSignal(""), 1),

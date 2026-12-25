@@ -102,7 +102,9 @@ heldKey()
     render(v, c, Screen)
   assertEq(count, 1)
 
-@test("a click calls the function once and gives the view the keyboard, and the moves go on from there")
+@test(
+  "a click calls the function once and gives the view the keyboard, and the moves go on from there"
+)
 clicked()
   var said: Vector[int] = []
   val v = board(id -> said = said :+ id)

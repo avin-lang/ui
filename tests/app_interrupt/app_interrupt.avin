@@ -48,14 +48,13 @@ private inChild(
 // What the test runner started this process with to choose the test, its one argument. `process.args`
 // leaves it out, so the system is asked for the command line.
 private ownNumber() -> string =
-  Command(
-    "ps",
-    "-ww",
-    "-o",
-    "args=",
-    "-p",
-    s"${process.pid()}",
-  ).output().ok.get.trim.split(" ").last
+  Command("ps", "-ww", "-o", "args=", "-p", s"${process.pid()}")
+    .output()
+    .ok
+    .get
+    .trim
+    .split(" ")
+    .last
 
 // A line for the parent, there at once.
 private say(line: string) = eprintln(line)
@@ -252,7 +251,9 @@ busyCallback()
       c.ends(Ended, "asked\nclosed\n", seconds(3)),
   )
 
-@test("a callback that waits for ever is reported as a deadlock, though the window listens for signals")
+@test(
+  "a callback that waits for ever is reported as a deadlock, though the window listens for signals"
+)
 waitsForEver()
   inChild(
     () -> window(atFrame3("waiting", () -> _ = Channel[int]().receive())),

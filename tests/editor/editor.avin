@@ -108,7 +108,9 @@ ignoredKey()
   assertEq(e.press(plain(Key.Escape)), Ignored)
   assertEq(e.press(plain(Key.F(5))), Ignored)
 
-@test("the editing keys: Enter keeps the indentation, Tab is two spaces, Backspace and Delete erase")
+@test(
+  "the editing keys: Enter keeps the indentation, Tab is two spaces, Backspace and Delete erase"
+)
 editingKeys()
   val d = document("  one")
   val e = codeEditor(d, 1)

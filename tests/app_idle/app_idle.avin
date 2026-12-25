@@ -10,8 +10,8 @@ import avin.threads.{Atomic, Channel, Promise, sleep, spawn, spawnOnMain}
 import avin.time.{Duration, micros, millis, monotonic, seconds}
 
 import dev.avinlang.ui.{
-  Key, Press, View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post, redraw,
-  run, saveFile, saveFrame, setTitle, state, stop, stringSignal, text, textField, typing
+  Key, Press, View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post,
+  redraw, run, saveFile, saveFrame, setTitle, state, stop, stringSignal, text, textField, typing
 }
 
 // Asks SDL for a video driver by name before any window is made.
@@ -299,7 +299,9 @@ pinnedParkedSleeps()
     assertEq(frames.load(), n))
   never.close()
 
-@test("a pinned thread woken by a worker, a future or a timer has its write built by a sleeping window")
+@test(
+  "a pinned thread woken by a worker, a future or a timer has its write built by a sleeping window"
+)
 pinnedWoken()
   val shown = intSignal(0)
   val seen = Atomic(0)
@@ -444,7 +446,9 @@ keyRepeats()
   assertEq(run(app("keys", plain, counted, width = 120, height = 80, onKey = onKey)).isOk, true)
   assertEq(heard.load(), 8)
 
-@test("the window shown, uncovered, resized or on another display, and a new system theme, are drawn")
+@test(
+  "the window shown, uncovered, resized or on another display, and a new system theme, are drawn"
+)
 windowEvents()
   window(plain, () ->
     for kind in [
@@ -509,7 +513,9 @@ focusFromThread()
     wakes(() -> focusNone())
     assertEq(typing(), false))
 
-@test("a character typed after the keyboard was moved from another thread, and a sleep, reaches onKey")
+@test(
+  "a character typed after the keyboard was moved from another thread, and a sleep, reaches onKey"
+)
 characterAfterFocus()
   val name = stringSignal("")
   val heard = Atomic("")
@@ -572,7 +578,9 @@ writingTree()
       _ = asleep(),
   )
 
-@test("a colour that calls redraw is asked every frame while it changes, and nothing is built for it")
+@test(
+  "a colour that calls redraw is asked every frame while it changes, and nothing is built for it"
+)
 movingGround()
   val moving = Atomic(false)
   val ground = () ->

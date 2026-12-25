@@ -114,7 +114,9 @@ private order(takes: string) -> string
   assertEq(run(app("order", () -> view, ground, onWheel = (dx, dy) -> hear("A"))).isOk, true)
   heard.toVector.mkString("")
 
-@test("the wheel goes to the application, the innermost view, and the one around it, until one takes it")
+@test(
+  "the wheel goes to the application, the innermost view, and the one around it, until one takes it"
+)
 wheelOrder()
   assertEq(order(""), "Aio")
   assertEq(order("o"), "Aio")

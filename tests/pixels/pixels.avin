@@ -175,7 +175,9 @@ closedView()
   v.close()
   _ = v.padding(1)
 
-@test("a picture larger than its room is cut, from the pixel asked for, and leaves a gap outside itself")
+@test(
+  "a picture larger than its room is cut, from the pixel asked for, and leaves a gap outside itself"
+)
 offsets()
   val img = made(12, 9)
   val at = (x: int, y: int) -> frame(() -> nativeImage(img, x, y).frame(8, 6).padding(2))
