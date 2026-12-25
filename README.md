@@ -734,6 +734,35 @@ window's own button. Either way the tree is built again when it has happened, so
 the start of the next frame, once for each change. There is no window yet while the first tree is built, so a
 program that starts full screen posts the request before `run`: `post(() -> _ = setFullscreen(true))`.
 
+### Ctrl-C at the terminal
+
+Ctrl-C asks the window to close as its close button does, so `onQuit` can save the program's work. A
+callback that never returns keeps `onQuit` from hearing it, and then the program ends all the same:
+
+```avin
+import dev.avinlang.ui.{app, button, run}
+
+main()
+  val tree = () -> button("Count", () ->
+    var n = 1
+    while n > 0 do n = n rem 10 + 1)
+  println(run(app("Stuck", tree)))
+```
+
+- **A request not heard within about two seconds ends the program**, by the signal, as Ctrl-C ends a
+  program without a window: nothing is printed, no exit hook runs, and the shell sees the usual status.
+- **A second Ctrl-C ends it at once**, whether the first was heard or not, so it also ends a program whose
+  `onQuit` answered `false` or never returns.
+- **A program that has heard the request is not hurried**: `onQuit` may take as long as saving takes, and
+  one that answers `false` to ask the user first keeps its window open for as long as they think.
+- **The terminate signal, which `kill` sends, does the same.** A terminal that is closed ends the program
+  at once, without asking `onQuit`.
+- **A program that watches either signal itself**, with `signal.watch` of `avin.signal`, keeps it: the
+  window is not asked to close, and nothing ends the program but the program. Once `run` has returned,
+  and in a program that never calls it, both signals do what they did before.
+- **A program started with a signal ignored goes on ignoring it**, as one that a script starts with
+  `program &` ignores Ctrl-C.
+
 ### Theme and appearance
 
 `theme: () -> Theme` answers the [theme](#the-theme) the whole tree is drawn in, and is asked each

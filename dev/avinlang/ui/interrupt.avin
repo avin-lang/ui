@@ -1,0 +1,91 @@
+module dev.avinlang.ui
+
+// Ctrl-C and the terminate signal while a window runs. The first is a request to close, heard by
+// `onQuit` as the window's close button is. The process ends by the signal, as a program without a
+// window does, where the request has not been heard within `Moment` steps, which means a callback is
+// still running, or where another signal arrives while the window is still there.
+//
+// A lightweight thread waits for the signals, so it hears them while the main thread is held by a
+// callback. Its watches are in the background: they are the package's own, so a program whose own
+// threads all wait for ever is still reported as deadlocked, and one that watches a signal itself
+// keeps it.
+
+import avin.signal.{Interrupt, Terminate, Watch, isWatched, watch}
+import avin.threads.{Channel, spawn}
+import avin.time.{Duration, millis}
+
+// How long a request to close may go unheard: two seconds, in steps. The steps are counted, so a
+// program stopped with Ctrl-Z and continued later has the rest of its two seconds.
+private val Step: Duration = millis(100)
+private val Moment = 20
+
+@sysl("sh.sysl.sdl3.EVENT_QUIT")
+private val QuitEvent: long
+
+@sysl("sh.sysl.sdl3.user_event_of")
+private eventOf(kind: long, code: int) -> SdlEvent
+
+// Puts `e` on SDL's queue, which any thread may do and which wakes a window that sleeps; `false`
+// before SDL has started.
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+// Says that the frame loop has heard a request to close. It holds one, so that the loop never waits
+// to say it.
+private val quitHeard = Channel[unit](1)
+
+// Notes that the frame loop has heard a request to close.
+private quitCame() =
+  select
+    quitHeard.send(()) -> ()
+    else ()
+
+// Starts watching for the two signals, before SDL would take them for itself, and answers what stops
+// it, after which each signal does what it did before.
+private watchForSignals() -> () -> unit
+  val watching = Channel[unit]()
+  val closed = Channel[unit]()
+  val thread = spawn(() -> lookForSignals(watching, closed))
+  _ = watching.receive()
+  () ->
+    closed.close()
+    thread.join()
+
+// Watches the two signals until `closed` is closed, having said on `watching` that it does. Where the
+// system refuses a watch, the signals are left as they were.
+private lookForSignals(watching: Channel[unit], closed: Channel[unit])
+  val interrupt = watch(Interrupt, background = true).ok
+  val terminate = watch(Terminate, background = true).ok
+  watching.send(())
+  (interrupt, terminate) match
+    (Some(i), Some(t)) -> answerSignals(i, t, closed)
+    _ -> ()
+  interrupt.foreach(w -> _ = w.close())
+  terminate.foreach(w -> _ = w.close())
+
+private answerSignals(interrupt: Watch, terminate: Watch, closed: Channel[unit])
+  // The watch of the signal that asked for the window to close, the steps its request may still go
+  // unheard, and whether SDL has the request.
+  var asked: Option[Watch] = None
+  var left = 0
+  var sent = false
+  val ask = () -> sent = pushEvent(eventOf(QuitEvent, 0))
+  val came = (w: Watch) ->
+    if w.take() and not isWatched(w.signal())
+      if asked.isDefined then _ = w.defaultAction()
+      asked = Some(w)
+      left = Moment
+      // What was heard before this request does not answer it.
+      _ = quitHeard.tryReceive()
+      ask()
+  var open = true
+  while open
+    select
+      interrupt.readable() -> came(interrupt)
+      terminate.readable() -> came(terminate)
+      quitHeard.receive() as _ -> left = 0
+      closed.receive() as _ -> open = false
+      after Step if left > 0 ->
+        if not sent then ask()
+        left -= 1
+        if left == 0 then asked.foreach(w -> _ = w.defaultAction())

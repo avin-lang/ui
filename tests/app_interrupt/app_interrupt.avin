@@ -1,0 +1,440 @@
+module tests.app_interrupt
+
+// Ctrl-C and the terminate signal sent to a program with a window, on SDL's dummy video driver. Each
+// test starts itself again as a child process, which runs the window; the parent waits for the
+// lines the child says, sends it real signals and looks at how it ended.
+import avin.process
+import avin.process.{Child, Command, ExitStatus, Exited, Signalled}
+import avin.signal
+import avin.threads
+import avin.threads.{Channel, spawn}
+import avin.time
+import avin.time.{Duration, millis, seconds}
+import dev.avinlang.ui.{App, View, app, invalidate, post, run, stop, text}
+
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+// What tells a process it is the child of a test.
+private val ChildVariable = "UI_INTERRUPT_CHILD"
+
+// Runs `program` in a child process and `check` on that child in this one, started by the command
+// `through` where one is given. The child gives up by itself after a minute, so a parent that fails
+// leaves nothing behind, unless `givesUp` is `false`: a thread that sleeps hides a deadlock.
+private inChild(
+    program: () -> unit,
+    check: Running -> unit,
+    through: Vector[string] = [],
+    givesUp: bool = true,
+)
+  if process.env(ChildVariable).isDefined
+    if givesUp
+      _ = spawn(() ->
+        threads.sleep(seconds(60))
+        process.exit(99))
+    assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+    program()
+    process.exit(0)
+  val line = through ++ [process.executable().get, ownNumber()]
+  val child = Command(line(0), line.drop(1)*)
+    .withEnv(ChildVariable, "1")
+    .withoutEnv("SDL_VIDEO_DRIVER")
+    .pipeOutput()
+    .pipeErrors()
+    .start().ok.get
+  check(Running(child))
+  _ = child.close()
+
+// What the test runner started this process with to choose the test, its one argument. `process.args`
+// leaves it out, so the system is asked for the command line.
+private ownNumber() -> string =
+  Command(
+    "ps",
+    "-ww",
+    "-o",
+    "args=",
+    "-p",
+    s"${process.pid()}",
+  ).output().ok.get.trim.split(" ").last
+
+// A line for the parent, there at once.
+private say(line: string) = eprintln(line)
+
+// A child the parent watches.
+private class Running(child: Child)
+  // Waits until the child says `line`.
+  hears(line: string)
+    val others = Buffer[string]()
+    var found = false
+    while not found
+      child.stderr().readLine().ok.get match
+        Some(l) ->
+          found = l == line
+          others.append(l)
+        None -> fail(s"the child ended without saying `$line`, but $others")
+
+  send(sig: int) = assertEq(child.signal(sig).isOk, true)
+
+  // Whether the child is still running once `d` has passed.
+  livesFor(d: Duration) -> bool
+    threads.sleep(d)
+    child.isAlive()
+
+  // Checks that the child ends by itself within `limit`, saying `part` among the rest.
+  endsSaying(part: string, limit: Duration)
+    val until = time.monotonic() + limit
+    while child.isAlive()
+      if (until - time.monotonic()).micros <= 0
+        _ = child.signal(signal.Kill)
+        fail(s"the child was still running after $limit")
+      threads.sleep(millis(10))
+    val said = string.fromUtf8Lossy(child.stderr().readAll().ok.get)
+    if not said.contains(part) then fail(s"the child did not say `$part`, but $said")
+
+  // Checks that the child ends as `status` within `limit`, having said nothing but `said` since the
+  // last line it was heard to say.
+  ends(status: ExitStatus, said: string, limit: Duration = seconds(1))
+    val until = time.monotonic() + limit
+    while child.isAlive()
+      if (until - time.monotonic()).micros <= 0
+        _ = child.signal(signal.Kill)
+        fail(s"the child was still running after $limit")
+      threads.sleep(millis(10))
+    assertEq(child.waitFor().ok.get, status)
+    assertEq(string.fromUtf8Lossy(child.stderr().readAll().ok.get), said)
+
+private val Interrupted: ExitStatus = Signalled(signal.Interrupt)
+private val Terminated: ExitStatus = Signalled(signal.Terminate)
+private val Ended: ExitStatus = Exited(0)
+
+// Longer than a request to close may go unheard.
+private val PastTheMoment = seconds(3)
+
+// Never returns, as a callback with a mistake in its loop does.
+private endless()
+  var n = 0
+  while true do n = (n + 1) rem 1000
+
+private still() -> View = text("a window")
+
+// Runs a window whose colour runs `script` with the number of each frame, and says when it has closed.
+// It asks for its first `frames` frames, and rests after them.
+private window(script: int -> unit, onQuit: () -> bool = () -> true, frames: int = 3)
+  var frame = 0
+  val ground = () ->
+    frame += 1
+    if frame < frames then invalidate()
+    script(frame)
+    0x202020
+  val a = app("interrupted", still, ground, width = 320, height = 160, onQuit = onQuit)
+  assertEq(run(a).isOk, true)
+  say("closed")
+
+// Says `line` in frame 3, when the window is up, and then runs `next`.
+private atFrame3(line: string, next: () -> unit = () -> ()) -> int -> unit = n ->
+  if n == 3
+    say(line)
+    next()
+
+// Lets the window close, saying it was asked.
+private agree() -> bool
+  say("asked")
+  true
+
+@test("one Ctrl-C ends a program whose callback never returns, once it has had a moment to")
+stuckCallback()
+  inChild(
+    () -> window(atFrame3("stuck", endless)),
+    c ->
+      c.hears("stuck")
+      c.send(signal.Interrupt)
+      assertEq(c.livesFor(millis(1000)), true)
+      c.ends(Interrupted, "", seconds(4)),
+  )
+
+@test("a second Ctrl-C ends a program whose callback never returns at once")
+stuckCallbackTwice()
+  inChild(
+    () -> window(atFrame3("stuck", endless)),
+    c ->
+      c.hears("stuck")
+      c.send(signal.Interrupt)
+      assertEq(c.livesFor(millis(400)), true)
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, ""),
+  )
+
+@test("Ctrl-C closes a window as its close button does, and the program goes on to its end")
+healthyWindow()
+  inChild(
+    () ->
+      window(atFrame3("up"), agree)
+      say("saved"),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      c.ends(Ended, "asked\nclosed\nsaved\n"),
+  )
+
+@test("a program that refuses to close is not ended, and closes when it says")
+refused()
+  inChild(
+    () ->
+      window(atFrame3("up"), () ->
+        say("asked")
+        _ = spawn(() ->
+          threads.sleep(seconds(4))
+          stop())
+        false),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      c.hears("asked")
+      assertEq(c.livesFor(PastTheMoment), true)
+      c.ends(Ended, "closed\n", seconds(3)),
+  )
+
+@test("a second Ctrl-C ends a program that refused the first")
+refusedTwice()
+  inChild(
+    () ->
+      window(atFrame3("up"), () ->
+        say("asked")
+        false),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      c.hears("asked")
+      assertEq(c.livesFor(PastTheMoment), true)
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, ""),
+  )
+
+@test("an onQuit that takes longer than the moment is not cut off")
+slowQuit()
+  inChild(
+    () ->
+      window(atFrame3("up"), () ->
+        say("saving")
+        threads.sleep(PastTheMoment)
+        say("saved")
+        true),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      c.ends(Ended, "saving\nsaved\nclosed\n", seconds(5)),
+  )
+
+@test("a second Ctrl-C ends a program whose onQuit never returns")
+stuckQuit()
+  inChild(
+    () ->
+      window(atFrame3("up"), () ->
+        say("saving")
+        endless()
+        true),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      c.hears("saving")
+      assertEq(c.livesFor(PastTheMoment), true)
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, ""),
+  )
+
+@test("a callback that returns within the moment leaves the request to onQuit")
+busyCallback()
+  inChild(
+    () -> window(atFrame3("busy", () -> threads.sleep(seconds(1))), agree),
+    c ->
+      c.hears("busy")
+      c.send(signal.Interrupt)
+      c.ends(Ended, "asked\nclosed\n", seconds(3)),
+  )
+
+@test("a callback that waits for ever is reported as a deadlock, though the window listens for signals")
+waitsForEver()
+  inChild(
+    () -> window(atFrame3("waiting", () -> _ = Channel[int]().receive())),
+    c ->
+      c.hears("waiting")
+      c.endsSaying("deadlock: all threads are waiting", seconds(5)),
+    givesUp = false,
+  )
+
+@test("an onQuit that waits for ever is reported as a deadlock")
+waitingQuit()
+  inChild(
+    () ->
+      window(atFrame3("up"), () ->
+        say("asked")
+        _ = Channel[int]().receive()
+        true),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      c.hears("asked")
+      c.endsSaying("deadlock: all threads are waiting", seconds(5)),
+    givesUp = false,
+  )
+
+@test("the terminate signal closes a window, and ends a program whose callback never returns")
+terminated()
+  inChild(
+    () ->
+      window(atFrame3("up"), agree)
+      window(atFrame3("stuck", endless)),
+    c ->
+      c.hears("up")
+      c.send(signal.Terminate)
+      c.hears("asked")
+      c.hears("closed")
+      c.hears("stuck")
+      c.send(signal.Terminate)
+      assertEq(c.livesFor(millis(1000)), true)
+      c.ends(Terminated, "", seconds(4)),
+  )
+
+@test("the signal that comes second is the one the program ends by")
+interruptThenTerminate()
+  inChild(
+    () -> window(atFrame3("stuck", endless)),
+    c ->
+      c.hears("stuck")
+      c.send(signal.Interrupt)
+      assertEq(c.livesFor(millis(400)), true)
+      c.send(signal.Terminate)
+      c.ends(Terminated, ""),
+  )
+
+@test("a terminal that has gone ends a program with a window at once, unasked")
+hangup()
+  inChild(
+    () -> window(atFrame3("up"), agree),
+    c ->
+      c.hears("up")
+      c.send(signal.Hangup)
+      c.ends(Signalled(signal.Hangup), ""),
+  )
+
+@test("a program that watched Ctrl-C before its window keeps it")
+watchedBefore()
+  inChild(
+    () ->
+      val watch = signal.watch(signal.Interrupt).ok.get
+      watching(() -> watch),
+    keepsCtrlC,
+  )
+
+@test("a program that watches Ctrl-C from its window's code keeps it")
+watchedWithin()
+  inChild(() -> watching(() -> signal.watch(signal.Interrupt).ok.get), keepsCtrlC)
+
+// A window that counts the Ctrl-Cs a watch of the program's own hears, and stops at the third.
+private watching(made: () -> signal.Watch)
+  var watch: Option[signal.Watch] = None
+  var heard = 0
+  val script = (n: int) ->
+    if n == 3
+      watch = Some(made())
+      say("up")
+    if watch.exists(w -> w.take())
+      heard += 1
+      say(s"heard $heard")
+      if heard == 3 then stop()
+  window(script, agree, 1000000)
+
+private keepsCtrlC(c: Running)
+  c.hears("up")
+  c.send(signal.Interrupt)
+  c.hears("heard 1")
+  assertEq(c.livesFor(PastTheMoment), true)
+  c.send(signal.Interrupt)
+  c.hears("heard 2")
+  assertEq(c.livesFor(millis(400)), true)
+  c.send(signal.Interrupt)
+  c.ends(Ended, "heard 3\nclosed\n")
+
+@test("Ctrl-C ends a program that never finishes building its first tree")
+beforeTheFirstFrame()
+  inChild(
+    () ->
+      val tree = () ->
+        say("building")
+        endless()
+        still()
+      _ = run(app("unbuilt", tree)),
+    c ->
+      c.hears("building")
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, "", seconds(4)),
+  )
+
+@test("after the window has closed, Ctrl-C ends the program as it did before")
+afterTheWindow()
+  inChild(
+    () ->
+      window(n -> if n == 3 then stop())
+      endless(),
+    c ->
+      c.hears("closed")
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, ""),
+  )
+
+@test("work posted before stop that never returns is ended by Ctrl-C")
+stuckAfterStop()
+  inChild(
+    () ->
+      window(atFrame3("stopping", () ->
+        post(() -> endless())
+        stop())),
+    c ->
+      c.hears("stopping")
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, "", seconds(4)),
+  )
+
+@test("a second window is asked to close by its own first Ctrl-C")
+secondWindow()
+  inChild(
+    () ->
+      window(atFrame3("one"), agree)
+      window(atFrame3("two"), agree),
+    c ->
+      c.hears("one")
+      c.send(signal.Interrupt)
+      c.hears("asked")
+      c.hears("closed")
+      c.hears("two")
+      assertEq(c.livesFor(PastTheMoment), true)
+      c.send(signal.Interrupt)
+      c.ends(Ended, "asked\nclosed\n"),
+  )
+
+@test("a program that makes an application and never runs it ends at Ctrl-C as any program does")
+neverRun()
+  inChild(
+    () ->
+      val a: App = app("never", still)
+      say("made")
+      endless()
+      a.close(),
+    c ->
+      c.hears("made")
+      c.send(signal.Interrupt)
+      c.ends(Interrupted, ""),
+  )
+
+@test("a program started with Ctrl-C ignored, as a script's background job is, goes on ignoring it")
+startedIgnoring()
+  inChild(
+    () -> window(atFrame3("up"), agree),
+    c ->
+      c.hears("up")
+      c.send(signal.Interrupt)
+      assertEq(c.livesFor(PastTheMoment), true)
+      c.send(signal.Terminate)
+      c.ends(Ended, "asked\nclosed\n"),
+    ["/bin/sh", "-c", "trap '' INT; exec \"$0\" \"$@\""],
+  )
