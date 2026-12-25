@@ -1,0 +1,111 @@
+module tests.tap_at
+
+// Where a view was tapped, and which view has the keyboard, on the recording canvas and in a window.
+import dev.avinlang.ui.{
+  Key, Press, Rect, app, button, codeEditor, column, document, focus, focusNone, focused, intSignal,
+  recorder, render, run, scroll, spacer, stringSignal, textField, typing
+}
+
+import tests.{frames, key, pointer}
+
+private val Screen = Rect(0, 0, 100, 60)
+
+private press(k: Key) -> Press = Press(k, false, false, false, false)
+
+@test("a tap is told in points from the view's own corner, and one outside it not at all")
+corner()
+  val taps = Buffer[Option[(int, int)]]()
+  val v = spacer().frame(40, 20).onTapAt(at -> taps.append(at)).padding(10)
+  val c = recorder()
+  for (x, y) in [(10, 10), (25, 17), (5, 5)]
+    render(v, c, Screen)
+    c.point(x, y, true)
+    render(v, c, Screen)
+    c.release(x, y)
+  assertEq(taps.toVector, [Some((0, 0)), Some((15, 7))])
+
+@test("in a scroll a tap is told where it is in the content")
+scrolled()
+  val taps = Buffer[Option[(int, int)]]()
+  val v = scroll(
+    spacer().frame(80, 300).onTapAt(at -> taps.append(at)),
+    intSignal(100),
+    60,
+  )
+  val c = recorder()
+  render(v, c, Screen)
+  c.point(30, 20, true)
+  render(v, c, Screen)
+  c.release(30, 20)
+  assertEq(taps.toVector, [Some((30, 120))])
+
+@test("Space and Enter tap a view with an id nowhere, and one without an id never")
+fromKeyboard()
+  for (id, expected) in [(7, 2), (0, 0)]
+    val taps = Buffer[Option[(int, int)]]()
+    val v = spacer().onTapAt(at -> taps.append(at), id = id)
+    val c = recorder()
+    render(v, c, Screen)
+    c.focusNext()
+    render(v, c, Screen)
+    for k in [Key.Typed(" "), Key.Enter]
+      c.key(press(k))
+      render(v, c, Screen)
+      c.keyUp(k)
+    assertEq(taps.toVector, Vector.fill(expected, None))
+
+@test("in the window a tap lands where the pointer went down, and gives the view the keyboard")
+inWindow()
+  val taps = Buffer[Option[(int, int)]]()
+  val at = Buffer[int]()
+  val v = spacer().onTapAt(p -> taps.append(p), id = 5).padding(10)
+  val ground = frames(14, n ->
+    if n == 2 then pointer(30.0, 25.0, true)
+    if n == 4 then pointer(32.0, 26.0, false)
+    if n == 7
+      at.append(focused())
+      key("Space")
+    if n == 8 then key("Space", down = false)
+    if n == 10 then at.append(focused()))
+  assertEq(focused(), 0)
+  assertEq(run(app("tap", () -> v, ground, width = 100, height = 60)).isOk, true)
+  assertEq(taps.toVector, [Some((20, 15)), None])
+  assertEq(at.toVector, [5, 5])
+  assertEq(focused(), 0)
+
+@test("focused() names a control as well as a field, and an id that no view has")
+whichView()
+  val v = column([
+    textField(stringSignal(""), 1),
+    button("Go", () -> (), id = 2),
+    codeEditor(document(""), 3, width = 100, rows = 2),
+  ])
+  val seen = Buffer[(int, bool)]()
+  val ground = frames(26, n ->
+    val i = n / 4
+    if n rem 4 == 1
+      if i < 4 then focus(i + 1)
+      if i == 4 then focusNone()
+    if n rem 4 == 0 and i >= 1 and i <= 5 then seen.append((focused(), typing())))
+  assertEq(run(app("focus", () -> v, ground, width = 300, height = 200)).isOk, true)
+  assertEq(seen.toVector.map(_.0), [1, 2, 3, 4, 0])
+  assertEq(seen.toVector.map(_.1), [true, false, true, true, false])
+
+@test("Space turns a page unless a control has the keyboard")
+spaceLeft()
+  var pages = 0
+  var pressed = 0
+  val v = button("Go", () -> pressed += 1, id = 2)
+  val onKey = (p: Press) ->
+    if p.key != Key.Typed(" ") or focused() != 0 then false
+    else
+      pages += 1
+      true
+  val ground = frames(14, n ->
+    if n == 2 then key("Space")
+    if n == 3 then key("Space", down = false)
+    if n == 5 then focus(2)
+    if n == 9 then key("Space")
+    if n == 10 then key("Space", down = false))
+  assertEq(run(app("space", () -> v, ground, onKey = onKey)).isOk, true)
+  assertEq((pages, pressed), (1, 1))

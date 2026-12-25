@@ -32,6 +32,17 @@ class StringSignal
   read() -> string
   set(v: string)
 
+// A signal of any other type that crosses to Sysl as it is, for a view that writes one: `Signal[Size]` is what
+// `nativeImage` tells its room to. The controls take the four above.
+@sysl("sh.sysl.ui.Signal")
+class Signal[T: Boundary]
+  read() -> T
+  set(v: T)
+
+// A new signal holding `v`.
+@sysl("sh.sysl.ui.signal")
+signal[T: Boundary](v: T) -> Signal[T]
+
 // A new signal holding `v`.
 @sysl("sh.sysl.ui.signal")
 intSignal(v: int) -> IntSignal

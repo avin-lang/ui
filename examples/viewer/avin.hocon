@@ -1,0 +1,5 @@
+package { name = "ui-viewer", version = "0.1.0", description = "A window that shows pages the program draws itself, each of their pixels on one of the display's, through the ui package" }
+
+dependencies {
+  ui { path = "../.." }
+}

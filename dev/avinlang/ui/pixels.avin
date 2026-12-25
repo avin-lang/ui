@@ -1,0 +1,82 @@
+module dev.avinlang.ui
+
+import avin.c.ByteView
+
+// Pictures a program draws itself, and the view that shows one on the display's own pixels.
+
+// The most pixels a picture may be across or down, and the most bytes of them it may have.
+private val MostSide = 32767
+private val MostBytes: long = 2147483647
+
+@sysl("sh.sysl.ui.image_from_argb32")
+private imageFromArgb32(bytes: Array[byte], width: int, height: int, stride: int) -> Option[Image]
+
+// The picture whose pixels are in `pixels`, `width` by `height` of them, each row beginning `stride` bytes
+// after the one above. A pixel is four bytes, a number in the machine's own order: alpha in its top eight
+// bits, then red, green and blue, each already multiplied by the alpha. So it is `0xFFRRGGBB` for a solid
+// colour, and in memory blue, green, red, alpha. An image surface of Cairo's in its ARGB32 format is laid
+// out like this, and is flushed before its data is read.
+//
+// The pixels are copied, so `pixels` may be used for the next page as soon as this returns. The bytes between
+// the end of a row and the start of the next are not looked at, and the last row may come without them.
+//
+// A side that is not positive or is over 32767, a stride shorter than a row, fewer bytes than the rows
+// need, and two gigabytes of pixels or more each stop the program with a message that says which. As with
+// every image, `close()` it when another takes its place.
+imageFromPixels(pixels: ByteView, width: int, height: int, stride: int) -> Image =
+  imageFromArgb32(rowsOf(pixels, width, height, stride), width, height, stride) match
+    Some(img) -> img
+    None -> fail(s"there is no memory for a picture of $width by $height pixels")
+
+// The bytes of `pixels` that hold the rows, once their number has been checked. The one copy made here is
+// what carries them to syslui, which copies the rows into the picture.
+private rowsOf(pixels: ByteView, width: int, height: int, stride: int) -> Array[byte]
+  if width <= 0 or height <= 0 or width > MostSide or height > MostSide
+    fail(s"a picture is 1 to $MostSide pixels each way, and this one is $width by $height")
+  val row = width * 4
+  if stride < row
+    fail(s"a row of $width pixels is $row bytes, and the stride is $stride")
+  if long(row) * long(height) > MostBytes
+    fail(s"a picture of $width by $height pixels is more than $MostBytes bytes")
+  val needed = long(stride) * long(height - 1) + long(row)
+  if long(pixels.length) < needed
+    fail(s"$width by $height pixels with a stride of $stride need $needed bytes, and there are ${pixels.length}")
+  pixels.slice(0, int(needed))
+
+// A width and a height.
+@sysl("sh.sysl.ui.Size")
+data Size(w: int, h: int)
+
+// `img` with each of its pixels on one pixel of the display, whatever the density, so that nothing in it is
+// resampled: a typeset page, a screen shot, anything drawn at the size it is to be seen. It lies on whole
+// pixels of the display wherever layout puts it, and so does the edge it is cut at.
+//
+// It is as large as the picture's pixels divided by `density()`, rounded up to a whole point. Offered less
+// room, it takes that and shows a part of the picture, the one that begins at the picture's pixel `(x, y)`.
+// Those are pixels rather than points, and are taken as given: a negative one leaves a gap before the
+// picture, a large one a gap after it, and one past the picture shows nothing. `nativeOffset` keeps them in
+// range.
+//
+// `room` is told how many of the display's pixels there are to show the picture in, when the view is drawn
+// and that has changed, and the tree is then built again. Each view has a `room` of its own, made outside the
+// tree: `val room = signal(Size(0, 0))`.
+@sysl("sh.sysl.ui.native_image")
+nativeImage(img: Image, x: int = 0, y: int = 0, room: Option[Signal[Size]] = None) -> View
+
+// The offset nearest to `(x, y)` at which `nativeImage` shows as much of `img` as `room` holds: between 0 and
+// what the room cannot show, and so 0 where the whole picture fits.
+@sysl("sh.sysl.ui.native_offset")
+nativeOffset(img: Image, room: Size, x: int, y: int) -> (int, int)
+
+// The view `body` answers for the room layout gives it, a width and a height in points, both at least 1: a
+// page fitted to its pane, or a list that becomes a strip of icons where it is narrow.
+//
+// It takes all the room it is offered, so among others in a `column` or a `row` it is given `flex()` or a
+// `frame`. In a `scroll`, whose content has no end downwards, it is as tall as what `body` answers: `body` is
+// called first with a height near a million, to be measured, and then with the height that came of it.
+//
+// `body` is called each time the view is drawn, and for a snapshot too, so it only builds. A signal made in
+// it is a new one every frame, one written in it asks for frames without end, and a picture made in it is
+// made again every time unless the program keeps it. One view is for one place in a tree.
+@sysl("sh.sysl.ui.sized")
+sized(body: (int, int) -> View) -> View

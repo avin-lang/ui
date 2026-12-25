@@ -1,0 +1,303 @@
+module tests.app_input
+
+// Plain characters and full screen, on a real window loop run on SDL's dummy video driver, which shows
+// nothing. What is pushed during frame n is heard in frame n + 1, and the frame number comes from counting
+// the calls to the window's colour, one a frame. The wheel and held keys are tested in `tests/turns`.
+import dev.avinlang.ui.{
+  Key, Press, View, app, button, codeEditor, document, focus, focusNone, fullscreen, post, redraw,
+  run, setFullscreen, spacer, stop, stringSignal, text, textField
+}
+
+// Asks SDL for a video driver by name before any window is made.
+@sysl("sh.sysl.sdl3.set_hint")
+private setHint(name: string, value: string) -> bool
+
+@sysl("sh.sysl.sdl3.Event")
+private class SdlEvent
+
+@sysl("sh.sysl.sdl3.push_event")
+private pushEvent(e: SdlEvent) -> bool
+
+@sysl("sh.sysl.sdl3.key_event")
+private keyEvent(
+    windowId: long,
+    which: long,
+    scancode: int,
+    key: long,
+    modifiers: int,
+    down: bool,
+) -> SdlEvent
+
+@sysl("sh.sysl.sdl3.KMOD_LGUI")
+private val Command: int
+
+@sysl("sh.sysl.sdl3.KMOD_LALT")
+private val Alt: int
+
+@sysl("sh.sysl.sdl3.KMOD_LSHIFT")
+private val Shift: int
+
+@sysl("sh.sysl.sdl3.KMOD_CAPS")
+private val CapsLock: int
+
+@sysl("sh.sysl.sdl3.KMOD_NUM")
+private val NumLock: int
+
+@sysl("sh.sysl.sdl3.scancode_from_name")
+private scancodeFromName(name: string) -> Option[int]
+
+// The code a key's own events carry.
+@sysl("sh.sysl.sdl3.c.get_key_from_scancode")
+private layoutKey(scancode: int, mods: int, event: bool) -> long
+
+@sysl("sh.sysl.sdl3.Window")
+private class Window
+  setFullscreen(on: bool) -> bool
+
+@sysl("sh.sysl.ui_sdl.window")
+private window() -> Option[Window]
+
+// The key SDL names `name` going down and coming up, with the modifier mask `mods`.
+private strike(name: string, mods: int = 0)
+  val sc = scancodeFromName(name).get
+  for down in [true, false]
+    assertEq(pushEvent(keyEvent(0, 0, sc, layoutKey(sc, 0, true), mods, down)), true)
+
+// Runs `tree` in a window, calling `script` with each frame's number, until frame `last`.
+private play(
+    tree: () -> View,
+    last: int,
+    script: int -> unit,
+    onKey: Press -> bool = p -> false,
+    onFullscreen: bool -> unit = on -> (),
+)
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  var frame = 0
+  val ground = () ->
+    frame += 1
+    redraw()
+    script(frame)
+    if frame == last then stop()
+    0x202020
+  val a = app(
+    "input",
+    tree,
+    ground,
+    width = 320,
+    height = 200,
+    onKey = onKey,
+    onFullscreen = onFullscreen,
+  )
+  assertEq(run(a).isOk, true)
+
+private typed(t: string, shift: bool = false) -> Press =
+  Press(Key.Typed(t), shift, false, false, false)
+
+// What `onKey` hears of the keys `script` strikes in frame 2 with `view` shown and nothing taken.
+private heardOf(view: View, script: () -> unit) -> Vector[Press]
+  val heard = Buffer[Press]()
+  play(
+    () -> view,
+    6,
+    n -> if n == 3 then script(),
+    onKey = p ->
+      heard.append(p)
+      false,
+  )
+  heard.toVector
+
+@test("plain characters reach onKey with nothing typed into: the character, not the key")
+plainCharacters()
+  val heard = heardOf(spacer(), () ->
+    for name in ["Q", "R", "F", "-", "0", "Space"] do strike(name)
+    strike("=")
+    strike("=", Shift)
+    strike("G", Shift)
+    strike("G", CapsLock)
+    strike("Keypad +"))
+  assertEq(
+    heard,
+    [
+      typed("q"),
+      typed("r"),
+      typed("f"),
+      typed("-"),
+      typed("0"),
+      typed(" "),
+      typed("="),
+      typed("+", true),
+      typed("G", true),
+      typed("G"),
+      typed("+"),
+    ],
+  )
+
+@test("the keypad types its signs and, with Num Lock on, its digits")
+keypad()
+  val heard = heardOf(spacer(), () ->
+    for name in ["/", "*", "-", "+", "="] do strike(s"Keypad $name")
+    for name in ["1", "9", "0", "."] do strike(s"Keypad $name", NumLock)
+    strike("Keypad Enter", NumLock)
+    strike("Keypad +", Alt))
+  assertEq(heard, ["/", "*", "-", "+", "=", "1", "9", "0", "."].map(t -> typed(t)))
+
+@test("a key that types nothing is no character, and a chord is one press as it was")
+notCharacters()
+  val heard = heardOf(spacer(), () ->
+    strike("Left Shift", Shift)
+    strike("Left Alt", Alt)
+    strike("Q", Alt)
+    strike("CapsLock")
+    strike("Keypad Enter")
+    strike("Escape")
+    strike("Return")
+    strike("Q", Command | Shift))
+  assertEq(
+    heard,
+    [
+      Press(Key.Escape, false, false, false, false),
+      Press(Key.Enter, false, false, false, false),
+      Press(Key.Typed("q"), true, false, false, true),
+    ],
+  )
+
+@test("a field or an editor being typed into keeps its characters from onKey, and a button does not")
+whileTyping()
+  val views = [
+    textField(stringSignal(""), 1),
+    codeEditor(document(""), 1, width = 200, rows = 4),
+    button("Go", () -> (), id = 1),
+  ]
+  val counts = views.map(v ->
+    val heard = Buffer[Press]()
+    play(
+      () -> v,
+      9,
+      n ->
+        if n == 1 then focus(1)
+        if n == 4 then strike("Q")
+        if n == 6 then focusNone(),
+      onKey = p ->
+        heard.append(p)
+        false,
+    )
+    heard.length)
+  assertEq(counts, [0, 0, 1])
+
+@test("characters come back to onKey once the field has let the keyboard go")
+afterTyping()
+  val field = textField(stringSignal(""), 1)
+  val heard = Buffer[Press]()
+  play(
+    () -> field,
+    14,
+    n ->
+      if n == 1 then focus(1)
+      if n == 4 then strike("Q")
+      if n == 6 then focusNone()
+      if n == 10 then strike("R"),
+    onKey = p ->
+      heard.append(p)
+      false,
+  )
+  assertEq(heard.toVector, [typed("r")])
+
+@test("a character after the key that opened a field, in one batch, is no shortcut")
+sameBatch()
+  val field = textField(stringSignal(""), 1)
+  val heard = Buffer[Press]()
+  play(
+    () -> field,
+    8,
+    n ->
+      if n == 3
+        strike("/")
+        strike("Q"),
+    onKey = p ->
+      heard.append(p)
+      if p.key == Key.Typed("/") then focus(1)
+      true,
+  )
+  assertEq(heard.toVector, [typed("/")])
+
+// How often a focused button is pressed by Space and by Enter, and what onKey heard, answering `take`.
+private pressedBy(take: bool) -> (int, int)
+  var pressed = 0
+  var heard = 0
+  val go = button("Go", () -> pressed += 1, id = 1)
+  play(
+    () -> go,
+    12,
+    n ->
+      if n == 1 then focus(1)
+      if n == 4 then strike("Space")
+      if n == 7 then strike("Return"),
+    onKey = p ->
+      heard += 1
+      take,
+  )
+  (pressed, heard)
+
+@test("Space and Enter still press a focused button where onKey answers false, and not where it answers true")
+buttonKeys()
+  assertEq(pressedBy(false), (2, 2))
+  assertEq(pressedBy(true), (0, 2))
+
+@test("full screen: asked for, seen, heard once each way, and the tree built again")
+fullScreen()
+  assertEq(setFullscreen(true), false)
+  assertEq(fullscreen(), false)
+  val heard = Buffer[bool]()
+  val asked = Buffer[bool]()
+  val seen = Buffer[bool]()
+  var built = 0
+  val builds = Buffer[int]()
+  play(
+    () ->
+      built += 1
+      text(if fullscreen() then "full" else "window"),
+    20,
+    n ->
+      if n == 3
+        builds.append(built)
+        asked.append(setFullscreen(true))
+      if n == 7
+        seen.append(fullscreen())
+        builds.append(built)
+        asked.append(setFullscreen(true))
+      if n == 11
+        builds.append(built)
+        asked.append(setFullscreen(false))
+      if n == 15
+        seen.append(fullscreen())
+        builds.append(built),
+    onFullscreen = on -> heard.append(on),
+  )
+  assertEq(asked.toVector, [true, true, true])
+  assertEq(seen.toVector, [true, false])
+  assertEq(heard.toVector, [true, false])
+  assertEq(builds.toVector.map(b -> b - builds(0)), [0, 1, 1, 2])
+  assertEq(fullscreen(), false)
+
+@test("a change the program did not make is heard too, and a second window starts afresh")
+fullScreenByUser()
+  for _ in 0..<2
+    val heard = Buffer[bool]()
+    play(
+      () -> spacer(),
+      8,
+      n ->
+        if n == 3
+          val w = window().get
+          _ = w.setFullscreen(true)
+          w.close(),
+      onFullscreen = on -> heard.append(on),
+    )
+    assertEq(heard.toVector, [true])
+
+@test("work posted before run can start the window full screen")
+startsFullScreen()
+  val heard = Buffer[bool]()
+  post(() -> _ = setFullscreen(true))
+  play(() -> spacer(), 6, n -> (), onFullscreen = on -> heard.append(on))
+  assertEq(heard.toVector, [true])

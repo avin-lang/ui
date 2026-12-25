@@ -1,0 +1,59 @@
+module dev.avinlang.ui
+
+import avin.c.ByteView
+
+// Pictures: an `Image` is made once and shown in as many trees as the program likes, at its own size
+// or stretched into another.
+
+// A picture in memory, `width() * height() * 4` bytes of it, made by `loadImage`, `imageFromData` or
+// `imageFromPixels`. The
+// memory is outside the collector's heap, and the collector, which sees a small object, is in no hurry to
+// give it back: `close()` an image as soon as another takes its place. A tree that shows the image keeps
+// the picture itself, so closing one that is on screen is safe, and its memory goes with that tree. A
+// closed image given to a view, or whose size is asked, stops the program.
+@sysl("sh.sysl.ui.Image")
+class Image
+  // How many pixels across.
+  width() -> int
+  // How many pixels down.
+  height() -> int
+  @sysl("replace_argb32")
+  private replaceArgb32(bytes: Array[byte], stride: int) -> bool
+  // Put `pixels` in place of this picture's own, laid out as `imageFromPixels` reads them and of the same
+  // width and height, and ask for a frame. Every view of this picture shows them from the next frame on, in a
+  // tree built before as well. It takes no new memory for the picture, so it is the way to draw one page
+  // again and again; a page of another size is another picture. Pixels that `imageFromPixels` would refuse
+  // stop the program, and leave the picture as it was.
+  replacePixels(pixels: ByteView, stride: int)
+    if not replaceArgb32(rowsOf(pixels, width(), height(), stride), stride)
+      fail(s"the pixels do not fit a picture of ${width()} by ${height()}")
+    invalidate()
+
+// The picture in the file `file`: PNG, JPEG, BMP, GIF, TGA, PSD, HDR, PIC or PNM. `None` where there is no
+// such file or it holds no picture that can be read.
+@sysl("sh.sysl.ui.load_image")
+loadImage(file: string) -> Option[Image]
+
+// The picture whose file holds `bytes`, in any of the formats `loadImage` reads; `None` where they are
+// none of them.
+@sysl("sh.sysl.ui.image_from_data")
+imageFromData(bytes: Array[byte]) -> Option[Image]
+
+// How a picture is put into a rectangle that is not its shape.
+@sysl("sh.sysl.ui.Fit")
+data Fit
+  // Fills the rectangle exactly, and the picture's proportions change.
+  Stretch
+  // As large as fits inside in its own proportions, centred, leaving a gap at two sides.
+  Contain
+  // As small as covers the rectangle in its own proportions, centred, and cut at two sides.
+  Cover
+
+// `img` at its own size, one point to a pixel, its corners rounded by `radius`. Given more or less room
+// than that, as under `flex()`, it is put into it as `fit` says.
+@sysl("sh.sysl.ui.image")
+image(img: Image, fit: Fit = Fit.Contain, radius: int = 0) -> View
+
+// `img` in a box `w` by `h` points, put into it as `fit` says, its corners rounded by `radius`.
+@sysl("sh.sysl.ui.image_sized")
+imageSized(img: Image, w: int, h: int, fit: Fit = Fit.Cover, radius: int = 0) -> View

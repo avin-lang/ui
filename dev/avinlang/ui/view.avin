@@ -43,6 +43,21 @@ trait View
   // The ring that shows it is drawn inside this view's own rectangle, and a modifier written after
   // `onTap` draws over the ring, so a `border` goes before it. The ids are the window's, one to a view.
   onTap(f: () -> unit, id: int = 0) -> View
+  // `onTap`, told where the tap was: `Some((x, y))` in points from this view's own top left corner, the place
+  // the pointer went down, or `None` where Space or Enter did it, which happens nowhere.
+  onTapAt(f: Option[(int, int)] -> unit, id: int = 0) -> View
+  // Call `f` with how far the wheel moves the content, `dx` points to the right and `dy` down, while the
+  // pointer is over this view and nothing inside it used the turn. `f` answers whether it did: `false` leaves
+  // the turn to the views around this one.
+  //
+  // A `scroll` inside hears the wheel first, and leaves a turn only when it is at its end already, or has
+  // nothing to scroll. The glide that brought it to its end is not left either, however long it goes on: the
+  // wheel has to rest first, for a third of a second.
+  //
+  // With `once`, when `f` has answered `true` nothing hears the wheel again until it has rested, so one flick
+  // turns one page. Without it `f` hears every turn, as a zoom needs. An `f` that goes by `dy` answers
+  // `false` where that is 0, or a sideways glide would be used up for nothing.
+  onWheel(f: (int, int) -> bool, once: bool = false) -> View
   // A stable name, which a snapshot reports and a tap by key finds.
   named(name: string) -> View
   // Draw this and everything inside it in the theme `f` answers, handed the theme in force around

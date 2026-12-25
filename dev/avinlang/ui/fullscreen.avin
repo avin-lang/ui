@@ -1,0 +1,38 @@
+module dev.avinlang.ui
+
+// The running window over the whole screen, whoever put it there: the program, or the user with the
+// window's own button.
+
+@sysl("sh.sysl.sdl3.WINDOW_FULLSCREEN")
+private val FullscreenFlag: long
+
+// Whether the window was full screen when the last frame began.
+private var fullscreenSeen = false
+
+// Put the running window over the whole screen, or back in its frame. It answers whether the system took
+// the request, and `false` with no window running. The change may come later, a Mac's after its animation:
+// `fullscreen()` answers what the window is now, and `app`'s `onFullscreen` hears the change.
+setFullscreen(on: bool) -> bool = runningWindow() match
+  Some(w) ->
+    val taken = w.setFullscreen(on)
+    w.close()
+    taken
+  None -> false
+
+// Whether the running window is over the whole screen, and `false` with none. The tree is built again when
+// it changes, so a tree that reads it follows the window.
+fullscreen() -> bool = runningWindow() match
+  Some(w) ->
+    val flags = w.flags()
+    w.close()
+    (flags & FullscreenFlag) != 0
+  None -> false
+
+// Tell `changed`, and have the tree built again, where the window has gone to full screen or come back
+// since the last frame.
+private followFullscreen(changed: bool -> unit)
+  val now = fullscreen()
+  if now != fullscreenSeen
+    fullscreenSeen = now
+    invalidate()
+    changed(now)

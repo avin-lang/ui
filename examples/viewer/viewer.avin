@@ -1,0 +1,215 @@
+// A window that shows the pages of a document, which this program draws itself, pixel by pixel, at the
+// density of the display the window is on.
+//
+//     + and -        larger and smaller, 0 fits the page to the window again
+//     the wheel      scrolls a page higher than the window, and turns the page from its end; sideways, it
+//                    moves a page wider than the window
+//     Down and Up    the same by the keyboard, and Space and Shift with Space by a whole window
+//     Right, Left    the next page and the last one
+//     the blue box   goes to the next page when it is tapped, and from the last one to the first
+//     f              full screen and back, and q ends the program
+//
+// What to look for, on any display and at every size: the thin line round the page is one pixel wide, black,
+// and as dark on all four sides. The square in the middle is a checkerboard of single pixels: from where you
+// sit it is an even grey, with no pattern in it, and under a magnifier (Control and the wheel, on a Mac with
+// Zoom on) every pixel is black or white. The stripes on its left and right are lines one pixel wide, one
+// black and one white. Waves, bands, a grey line or a blurred edge mean that the picture was resampled.
+//
+// A flick of the wheel at the end of a page turns one page, however long it glides, and the glide that
+// brings a page to its end turns none.
+//
+// With an argument, the program writes a frame to that PNG file and stops.
+import avin.c.ByteBlock
+
+import dev.avinlang.ui.{
+  Image, Key, Press, Size, View, app, column, density, focused, fullscreen, imageFromPixels,
+  intSignal, invalidate, nativeImage, nativeOffset, realSignal, repeating, row, run, saveFrame,
+  scroll, setFullscreen, signal, sized, spacer, stop
+}
+
+val Pages = 5
+
+// A page's shape, in points at its natural size.
+val PageW = 420.0
+val PageH = 594.0
+
+// The digits, three dots across and five down, three bits a row from the top.
+val Digits = [0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF]
+
+// A picture being drawn: `w` by `h` pixels, four bytes each, with no gap between the rows.
+class Canvas(val w: int, val h: int, pixels: ByteBlock)
+
+  // Colour the pixel at `(x, y)`, where there is one.
+  dot(x: int, y: int, color: int)
+    if 0 <= x < w and 0 <= y < h
+      val i = (y * w + x) * 4
+      pixels(i) = byte(color & 0xFF)
+      pixels(i + 1) = byte((color >> 8) & 0xFF)
+      pixels(i + 2) = byte((color >> 16) & 0xFF)
+      pixels(i + 3) = byte(0xFF)
+
+  box(x: int, y: int, across: int, down: int, color: int)
+    for j in y..<y + down
+      for i in x..<x + across do dot(i, j, color)
+
+  // This drawing in the place of `old`'s pixels where that is a picture of the same size, and otherwise in a
+  // new one, `old` being closed.
+  into(old: Option[Image]) -> Image
+    old match
+      Some(same) if same.width() == w and same.height() == h ->
+        same.replacePixels(pixels, w * 4)
+        same
+      _ ->
+        old.foreach(o -> o.close())
+        imageFromPixels(pixels, w, h, w * 4)
+
+// The box to tap on a page `w` by `h` pixels: its left, its top, its width and its height.
+link(w: int, h: int) -> (int, int, int, int) = (w * 6 / 10, h * 85 / 100, w * 3 / 10, h * 7 / 100)
+
+// Page `number`, `w` by `h` pixels, drawn in `pixels`.
+drawPage(number: int, w: int, h: int, pixels: ByteBlock) -> Canvas
+  val c = Canvas(w, h, pixels)
+  c.box(0, 0, w, h, 0xFFFFFF)
+  c.box(0, 0, w, 1, 0)
+  c.box(0, h - 1, w, 1, 0)
+  c.box(0, 0, 1, h, 0)
+  c.box(w - 1, 0, 1, h, 0)
+  // The number, in dots a fortieth of the page's width.
+  val dot = (w / 40).max(1)
+  for row in 0..<5
+    for col in 0..<3
+      if (Digits(number rem 10) >> (14 - row * 3 - col) & 1) == 1
+        c.box(w / 10 + col * dot, h / 12 + row * dot, dot, dot, 0x303030)
+  // The checkerboard, and the stripes on either side of it.
+  val side = w / 4
+  val (left, top) = ((w - side) / 2, (h - side) / 2)
+  for y in 0..<side
+    for x in 0 - side / 2..<side + side / 2
+      val black = if 0 <= x < side then (x + y) rem 2 == 0 else x rem 2 == 0
+      if black then c.dot(left + x, top + y, 0)
+  val (x, y, across, down) = link(w, h)
+  c.box(x, y, across, down, 0x2060C0)
+  // An arrow in the box, pointing right.
+  val arm = down / 4
+  for i in 0..<arm + 1
+    c.box(x + across / 2 - arm / 2, y + down / 2 - i, arm - i + 1, 1, 0xFFFFFF)
+    c.box(x + across / 2 - arm / 2, y + down / 2 + i, arm - i + 1, 1, 0xFFFFFF)
+  c
+
+main(args: Vector[string]) -> int
+  val page = intSignal(1)
+  val zoom = realSignal(1.0)
+  // How far down the page the window is, in points, and how far to the right, in pixels.
+  val top = intSignal(0)
+  val left = intSignal(0)
+  val room = signal(Size(0, 0))
+
+  // The picture on the screen, and the page and size it was drawn for. The room of the last frame, in
+  // points, and the farthest the page can be scrolled in it.
+  var shown: Option[Image] = None
+  var shownFor = (0, 0, 0)
+  var pixels = ByteBlock(0)
+  var window = 0
+  var end = 0
+
+  // Go to page `to`, at its top or its end; `false` where there is no such page.
+  val turn = (to: int, atEnd: bool) ->
+    if to < 1 or to > Pages then false
+    else
+      page.set(to)
+      top.set(if atEnd then end else 0)
+      true
+  // Move down by `d` points, or on to the next page or the last where this one is at its end already.
+  val move = (d: int) ->
+    if d > 0 and top.read() >= end then _ = turn(page.read() + 1, false)
+    elif d < 0 and top.read() <= 0 then _ = turn(page.read() - 1, true)
+    else top.set((top.read() + d).max(0).min(end))
+
+  // The picture for the page to be shown, `w` by `h` pixels: drawn only when something about it changed.
+  val picture = (w: int, h: int) ->
+    val wanted = (page.read(), w, h)
+    if shownFor != wanted
+      if pixels.length != w * h * 4 then pixels = ByteBlock(w * h * 4)
+      shown = Some(drawPage(page.read(), w, h, pixels).into(shown))
+      shownFor = wanted
+    shown.get
+
+  val sheet = sized((w, h) ->
+    val k = density()
+    val fit = (real(w) / PageW).min(real(h) / PageH) * zoom.read() * k
+    val img = picture(int(PageW * fit).max(20), int(PageH * fit).max(20))
+    val (x, _) = nativeOffset(img, room.read(), left.read(), 0)
+    // In whole points, a part of one counting as one.
+    val tall = int(real(img.height()) / k + 0.999)
+    window = h
+    end = (tall - h).max(0)
+    if top.read() > end then top.set(end)
+    val tapped = (at: Option[(int, int)]) -> at.foreach((px, py) ->
+      val (lx, ly, across, down) = link(img.width(), img.height())
+      val (tx, ty) = (int(real(px) * k) + x, int(real(py) * k))
+      if lx <= tx < lx + across and ly <= ty < ly + down then _ = turn(page.read() rem Pages + 1, false))
+    val across = row([spacer(), nativeImage(img, x, 0, Some(room)).onTapAt(tapped), spacer()])
+    if end == 0 then column([spacer(), across, spacer()]) else scroll(across, top))
+
+  // The page moves sideways by every turn of the wheel, and is turned once for each flick.
+  val aside = (dx: int, dy: int) -> shown match
+    Some(img) if dx.abs > dy.abs and img.width() > room.read().w ->
+      val to = left.read() - int(real(dx) * density())
+      left.set(nativeOffset(img, room.read(), to, 0).0)
+      true
+    _ -> false
+  val onward = (dx: int, dy: int) ->
+    if dy.abs <= dx.abs then false
+    elif dy < 0 then turn(page.read() + 1, false)
+    else turn(page.read() - 1, true)
+  val view = sheet.onWheel(aside).onWheel(onward, once = true)
+
+  val onKey = (p: Press) -> p.key match
+    Key.Typed("+") | Key.Typed("=") ->
+      zoom.set((zoom.read() * 1.25).min(6.0))
+      true
+    Key.Typed("-") ->
+      zoom.set((zoom.read() / 1.25).max(0.2))
+      true
+    Key.Typed("0") ->
+      zoom.set(1.0)
+      left.set(0)
+      true
+    Key.Typed("f") ->
+      if not repeating() then _ = setFullscreen(not fullscreen())
+      true
+    Key.Typed("q") ->
+      stop()
+      true
+    // A control that had the keyboard would be pressed by Space.
+    Key.Typed(" ") if focused() == 0 ->
+      move(if p.shift then 0 - window else window)
+      true
+    Key.Down ->
+      move(40)
+      true
+    Key.Up ->
+      move(0 - 40)
+      true
+    Key.Right ->
+      _ = turn(page.read() + 1, false)
+      true
+    Key.Left ->
+      _ = turn(page.read() - 1, false)
+      true
+    _ -> false
+
+  var frames = 0
+  val file = if args.length > 0 then args(0) else ""
+  val tree = () ->
+    frames += 1
+    if file != ""
+      if frames == 3 then saveFrame(file)
+      if frames == 4 then stop()
+      invalidate()
+    view
+  run(app("Viewer", tree, () -> 0x707880, width = 600, height = 700, onKey = onKey)) match
+    Ok(_) -> 0
+    Err(message) ->
+      eprintln(message)
+      1

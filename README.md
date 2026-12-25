@@ -17,12 +17,12 @@ depends on it in its `avin.hocon`:
 
 ```hocon
 dependencies {
-  ui { git = "github.com/avin-lang/ui", version = "0.0.11" }
+  ui { git = "github.com/avin-lang/ui", version = "0.0.12" }
 }
 ```
 
-or with `avin add github.com/avin-lang/ui@0.0.11`. ui 0.0.11 needs avin 0.0.82 or later. It names
-`syslui-sdl` 0.3.2 in its own `sysl-dependencies`, which brings syslui 0.3.2 and SDL3, so a program
+or with `avin add github.com/avin-lang/ui@0.0.12`. ui 0.0.12 needs avin 0.0.83 or later. It names
+`syslui-sdl` 0.3.3 in its own `sysl-dependencies`, which brings syslui 0.3.3 and SDL3, so a program
 using it names no Sysl package itself, and is linked with SDL3.
 
 ```text
@@ -211,6 +211,9 @@ rectangle, so cells that touch cover none of it. A modifier written after `onTap
 `border` goes before it. Without an `id` the view is reached by the pointer alone and is drawn as it always
 was.
 
+`onTapAt(f, id)` is `onTap` told where: `f` is handed `Some((x, y))`, in points from the view's own top left
+corner, or `None` when the keyboard did it. A link on a page is a rectangle that `f` looks the point up in.
+
 This board is played with Tab, Shift+Tab and Space, or with the pointer:
 
 ```avin
@@ -280,6 +283,129 @@ sales() -> View
   line.stroke(2.0, Paint.Tone(Role.Accent))
   val zero = note("0", 26.0, 80.0, Align.Trailing, Align.Centre)
   drawing([axes, line], 200.0, 100.0, notes = [zero], label = "Sales")
+```
+
+## Pictures
+
+An `Image` is a picture in memory, decoded once and shown in as many trees as the program likes.
+
+| Function | |
+| --- | --- |
+| `loadImage(file)`, `imageFromData(bytes)` | The picture in a PNG, JPEG, BMP, GIF, TGA, PSD, HDR, PIC or PNM file, or in the bytes of one; `None` where there is none that can be read |
+| `width()`, `height()` | An image's size in pixels |
+| `imageFromPixels(pixels, width, height, stride)` | The picture whose pixels are in memory; see below |
+| `img.replacePixels(pixels, stride)` | New pixels in the same picture, on the next frame |
+| `nativeImage(img, x = 0, y = 0, room = None)` | The picture with each pixel on one of the display's |
+| `nativeOffset(img, room, x, y)` | The nearest `(x, y)` at which `nativeImage` leaves no gap it could fill |
+| `sized((w, h) -> view)` | The view made for the room layout gives it, in points |
+| `image(img, fit = Contain, radius = 0)` | The picture at its own size, a point to a pixel |
+| `imageSized(img, w, h, fit = Cover, radius = 0)` | The picture in a box `w` by `h` points |
+| `density()` | How many of the window's pixels a point is: 2 on a Retina display |
+| `windowSize()` | The window's width and height in points |
+
+A `Fit` says how a picture goes into a rectangle of another shape: `Stretch` fills it and changes the
+proportions, `Contain` shows the whole picture and leaves a gap, `Cover` leaves none and cuts two sides.
+Under `flex()` a picture fits the room it is given.
+
+**A program that has asked for `density()` or `windowSize()` is built again when the answer changes**, so a
+tree made from them follows the window as it is resized or moved to another display. With no window
+running the answers are 1 and `(0, 0)`, which is also what the first of the two builds `run` makes before
+the first frame reads.
+
+**Close an image as soon as another takes its place.** Its pixels, four bytes each, are outside the
+collector's heap: the collector sees a small object, and gives an image nobody closed back only when it
+next runs, which may be long after the memory is wanted. A tree holds the pictures it shows, so closing one
+that is on screen is safe, and its memory goes when the tree does. A closed image given to `image` or
+`imageSized` stops the program.
+
+```avin
+import dev.avinlang.ui.{
+  Fit, Image, View, app, column, density, image, imageSized, loadImage, row, run, spacer, text,
+  windowSize
+}
+
+var shown: Option[Image] = None
+
+show(file: string)
+  val next = loadImage(file)
+  shown.foreach(old -> old.close())
+  shown = next
+
+// Pixel for pixel in the middle of the window where there is room for that, and otherwise shrunk to fit.
+screen() -> View = shown match
+  Some(img) ->
+    val (w, h) = windowSize()
+    val across = int(real(img.width()) / density())
+    val down = int(real(img.height()) / density())
+    if across > w or down > h then image(img)
+    else
+      val page = imageSized(img, across, down, Fit.Stretch)
+      column([spacer(), row([spacer(), page, spacer()]), spacer()])
+  None -> text("no picture")
+
+main(args: Vector[string]) -> int
+  if args.length > 0 then show(args(0))
+  run(app("Picture", screen)) match
+    Ok(_) -> 0
+    Err(_) -> 1
+```
+
+A picture shown at its size in pixels divided by the density is drawn pixel for pixel where the density is
+a whole number and the size comes out in whole points: on a Retina display, a picture an even number of
+pixels each way. At a density between whole numbers it is resampled.
+
+### Pages a program draws itself
+
+`imageFromPixels(pixels, width, height, stride)` makes a picture of pixels in memory, a `ByteView` (or a
+`MutByteView` or `ByteBlock`) of `avin.c`, whose rows begin `stride` bytes apart. A pixel is a 32-bit
+number in the machine's own order, `0xAARRGGBB`, each colour already multiplied by the alpha: what Cairo's
+ARGB32 image surfaces hold, once flushed. The pixels are copied, so one block of memory does for page after page.
+Sizes that cannot be right stop the program with a message that says which. `img.replacePixels(pixels, stride)`
+puts new ones of the same width and height into a picture and asks for a frame.
+
+**`nativeImage` shows a picture with each of its pixels on one of the display's**, at any density and wherever
+layout puts it, so nothing is resampled. Draw the page at `density()` times its size in points, and it is as
+sharp as the display is. Where there is less room it shows the part beginning at the picture's pixel `(x, y)`,
+and it tells `room`, a `Signal[Size]` of the program's own, how many pixels it has:
+
+    val room = signal(Size(0, 0))
+    val (x, y) = nativeOffset(page, room.read(), left.read(), top.read())
+    nativeImage(page, x, y, Some(room)).flex()
+
+**`sized` builds a view for the room it is given**, a width and a height in points, so a page is fitted to
+its pane rather than to the window. Its function is called each time the view is drawn: keep the signals and
+pictures outside it, and draw a page there only where the page or its size has changed, as this program does.
+
+```avin
+import avin.c.ByteBlock
+
+import dev.avinlang.ui.{Image, View, app, density, imageFromPixels, nativeImage, run, sized}
+
+var shown: Option[Image] = None
+
+// A grey page `w` by `h` pixels with a line one pixel wide round it, in place of the one shown.
+draw(w: int, h: int) -> Image
+  val pixels = ByteBlock(w * h * 4)
+  for y in 0..<h
+    for x in 0..<w
+      val edge = x == 0 or y == 0 or x == w - 1 or y == h - 1
+      for i in 0..<4 do pixels((y * w + x) * 4 + i) = byte(if i == 3 or not edge then 0xFF else 0)
+  val next = imageFromPixels(pixels, w, h, w * 4)
+  shown.foreach(old -> old.close())
+  shown = Some(next)
+  next
+
+page() -> View = sized((w, h) ->
+  val (across, down) = (int(real(w) * density()), int(real(h) * density()))
+  nativeImage(shown match
+    Some(img) if img.width() == across and img.height() == down -> img
+    _ -> draw(across, down)))
+
+main() -> int
+  val view = page().padding(20)
+  run(app("Page", () -> view, () -> 0x707880)) match
+    Ok(_) -> 0
+    Err(_) -> 1
 ```
 
 ## Signals
@@ -388,7 +514,7 @@ are a row's colours as the highlighter gave them. The highlighter is a `LineHigh
 
 | Function | |
 | --- | --- |
-| `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system())` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, and the theme it is drawn in. The window behind the tree is the theme's `panel` colour. Nothing is opened |
+| `app(title, tree, width = 900, height = 660, onKey, onQuit, font = "", size = 15.0, theme = () -> Theme.system(), onWheel, onFullscreen)` | An `App`: the window's title, the function building its tree, its size in points, the application's keys and close request, the font file and text size, the theme it is drawn in, and its hearing of [the wheel](#the-wheel) and [full screen](#full-screen). The window behind the tree is the theme's `panel` colour. Nothing is opened |
 | `app(title, tree, ground, …)` | The same with a colour of the program's own behind the tree: `ground: () -> int` answers it, `0xRRGGBB`, once a frame ([below](#theme-and-appearance)) |
 | `typing()` | Whether a view that is typed into has the keyboard: `true` while a text field or an editor is focused, as of the last frame drawn; `false` for a button, a slider or another control, and with no window running |
 | `focus(id)` | Gives the keyboard to the text field, editor, control or view given `onTap` made with that nonzero `id`, once a frame after the events and before the draw; two requests in one frame leave the last, and a tap in the same frame beats the request. An `id` no view has yet holds the focus: the old view loses the keyboard, `typing()` reads `true`, and the view takes the keyboard on the first frame it appears |
@@ -421,7 +547,8 @@ window keeps the frame it has. It wakes by itself for
   display, or the machine set to light or dark;
 - the interface's own changes that are due, such as a hover easing to its colour, and a button held down;
 - a write to the state, `invalidate()`, a focus request, `saveFrame` and `stop()`;
-- what another thread sends, asks or posts, and a file dialog's answer.
+- what another thread sends, asks or posts, and a file dialog's answer;
+- a thread [pinned to the main thread](#threads) that has something to do: one started, or whose wait is over.
 
 So `ground`, `tree` and a drawing are asked again only when there is a frame to draw. A colour or a
 drawing that changes with time says so with `redraw()`, each time it is asked and for as long as it goes
@@ -449,20 +576,18 @@ main()
 second. It builds no tree: what the tree shows changes by a write to the state. A tree function that
 writes each time it is called is called for every frame, and keeps the window awake.
 
-While a thread [pinned to the main thread](#threads) has not ended, the window draws every frame, so that
-the thread runs in the next frame once it is ready.
-
 ### Keys, closing, font and size
 
 `onKey: Press -> bool` is where an application's shortcuts go. It hears every key that reaches the
 window, **before the focused view does**: answering `true` keeps the key from the view, and `false`
-passes it on, so an editor still gets the ⌘C it owns while the application takes ⌘O. Typed text never
-arrives here, only keys: a letter, digit or punctuation key held with the shortcut key (Command on a
-Mac, Control elsewhere) arrives as `Key.Typed`, named in lower case, with the modifiers in the
-`Press`, and Escape, Tab, Enter, the arrows, the page keys and the function row arrive with or without
-one. A plain letter typed into a field is text and never reaches `onKey`. An application whose
-shortcuts are plain keys asks `typing()` first and answers `false` while it is `true`, so the key
-goes on to the field. The default answers `false` to every key.
+passes it on, so an editor still gets the ⌘C it owns while the application takes ⌘O. A letter, digit or
+punctuation key held with the shortcut key (Command on a Mac, Control elsewhere) arrives as
+`Key.Typed`, named in lower case, with the modifiers in the `Press`, and Escape, Tab, Enter, the arrows,
+the page keys and the function row arrive with or without one. A plain letter typed into a field is text
+and never reaches `onKey`, and with no field or editor focused it is a
+[plain character](#plain-characters) and does. An application whose shortcuts are named keys such as
+Escape asks `typing()` first and answers `false` while it is `true`, so the key goes on to the field. The
+default answers `false` to every key.
 
 ```avin
 val onKey = (p: Press) ->
@@ -500,6 +625,114 @@ and call `stop()` itself. The default answers `true`.
 
 `font` is the font file every text is drawn in, or `""` for one the machine has (Arial on a Mac), and
 `size` the text size in points; both are syslui-sdl's defaults when left out.
+
+### Plain characters
+
+While neither a text field nor an editor has the keyboard, `onKey` hears the characters typed too, so `q`
+can close a window and Space turn a page with no modifier. Each is a `Key.Typed` of **the character, not
+the key**, as the keyboard's layout makes it:
+
+- `Key.Typed("+")` is plus wherever the layout keeps it, on the keypad too, and the `Press` says whether
+  Shift was held for it. So compare `p.key`, not the whole `Press`. A capital is `Key.Typed("Q")`, with
+  Shift or with Caps Lock.
+- A character made with Option on a Mac, or with AltGr, arrives as that character. A key held with
+  Command, or with Control, is a chord as before, and a modifier by itself is nothing.
+- **A program that acts on a chord checks for its modifier**, `p.cmd and p.key == Key.Typed("o")`: without
+  the check the plain letter does the same.
+- A key held down arrives again and again. `repeating()`, asked in `onKey`, is `true` for every one but the
+  first: zooming acts on all of them, and what flips something, such as full screen, on the first only.
+- While a field or an editor has the keyboard, no character arrives here, so none is taken out of a word
+  being composed with an accent or an input method. Nor does one typed just after the program has moved the
+  keyboard, until `typing()` can answer for the view it went to. With nothing typed into, nothing composes:
+  a key that only starts an accent arrives as the accent, where the layout names it so.
+- **Space is a focused control's too, as Enter is.** `onKey` hears both first, and the control is pressed
+  where it answers `false`. `focused()` is the `id` of the view that has the keyboard, a control as well as a
+  field, and 0 for none, so an application that takes Space answers `false` where `focused() != 0`.
+
+### The wheel
+
+`onWheel: (real, real) -> bool` hears every turn of the wheel and every move of a trackpad, wherever the
+pointer is, **before any view does**. It is handed how far the content is to move, in points: `dx` to the
+right and `dy` down, so `dy` is below zero for what is further down a page, and `offset - dy` is where to
+scroll to. That is the distance a `scroll` moves for it, already in the direction the user has set, and a
+slow glide comes in fractions of a point. `true` means it was used, and `false` passes it on to the views
+under the pointer, which is what the default answers.
+
+`view.onWheel(f, once = false)` hears it for one view, in whole points, while the pointer is over the view.
+**The order is**: the application's `onWheel`; then the innermost `scroll`, editor or view with an `onWheel`
+under the pointer; then the ones around it, outwards. The first that uses a turn keeps it.
+
+- **Use the application's** for what the wheel does wherever the pointer is, or in place of every `scroll`:
+  a map that zooms, a wheel that is to do nothing.
+- **Use a view's** for one pane of several, and for what happens **at the end of a `scroll`**, by putting it
+  round the `scroll`. A `scroll` leaves only a turn that finds it at its end already: the glide that brought it
+  there is not passed on, however long a trackpad goes on gliding, until the wheel has rested for a third of
+  a second.
+- **`once = true` is for a step**, such as a page: after `f` has answered `true` nothing hears the wheel until
+  it has rested, so one flick turns one page. Without it `f` hears every turn, as a zoom needs.
+- An `f` that goes by `dy` answers `false` where that is 0, or a sideways glide is used up for nothing.
+
+```avin
+import dev.avinlang.ui.{
+  IntSignal, Key, Press, View, app, focused, fullscreen, intSignal, repeating, run, scroll,
+  setFullscreen, stop, text
+}
+
+val Tall = 1200
+val Room = 400
+
+// A page as tall as `Tall`, seen through a window `Room` high.
+page(number: int, offset: IntSignal) -> View =
+  scroll(text(s"Page $number").frame(300, Tall), offset, Room)
+
+main() -> int
+  val number = intSignal(1)
+  val offset = intSignal(0)
+  val end = Tall - Room
+  // To the page after or before this one, and whether there is one.
+  val turn = (forward: bool) ->
+    if not forward and number.read() == 1 then false
+    else
+      number.set(number.read() + (if forward then 1 else -1))
+      offset.set(if forward then 0 else end)
+      true
+  // Down by `d` points, or to another page from the end of this one.
+  val move = (d: int) ->
+    val at = offset.read()
+    if (d > 0 and at == end) or (d < 0 and at == 0) then _ = turn(d > 0)
+    else offset.set((at + d).max(0).min(end))
+  val onWheel = (dx: int, dy: int) -> if dy == 0 then false else turn(dy < 0)
+  val onKey = (p: Press) -> p.key match
+    Key.Typed("q") ->
+      stop()
+      true
+    Key.Typed("f") ->
+      if not repeating() then _ = setFullscreen(not fullscreen())
+      true
+    Key.Typed(" ") if focused() == 0 ->
+      move(if p.shift then -Room else Room)
+      true
+    _ -> false
+  val tree = () -> page(number.read(), offset).onWheel(onWheel, once = true)
+  run(app("Pages", tree, width = 300, height = Room, onKey = onKey)) match
+    Ok(_) -> 0
+    Err(message) ->
+      eprintln(message)
+      1
+```
+
+### Full screen
+
+| Function | |
+| --- | --- |
+| `setFullscreen(on)` | Puts the running window over the whole screen, or back in its frame. It answers whether the system took the request, `false` with no window running |
+| `fullscreen()` | Whether the window is over the whole screen now; `false` with none |
+
+The change may come after the call, a Mac's when its animation is over, and the user makes it too, with the
+window's own button. Either way the tree is built again when it has happened, so a tree that reads
+`fullscreen()` follows the window, and `app`'s `onFullscreen: bool -> unit` is called with the new state at
+the start of the next frame, once for each change. There is no window yet while the first tree is built, so a
+program that starts full screen posts the request before `run`: `post(() -> _ = setFullscreen(true))`.
 
 ### Theme and appearance
 
@@ -821,9 +1054,8 @@ spawn(() ->
   `handlePosted` runs the messages and posted work waiting, then each pinned thread ready by then,
   in the order they became ready (`runMainThreads`), and answers how many it ran of both. A pinned
   thread that a message or posted work makes ready runs in the same call; one that another pinned
-  thread makes ready runs at the next, as work that work posts does. The window
-  [draws every frame](#a-window-at-rest) until every pinned thread has ended, so what a worker makes
-  ready runs at the next frame. A pinned thread
+  thread makes ready runs at the next, as work that work posts does. A sleeping
+  window is woken for a pinned thread that becomes ready, and sleeps while they all wait. A pinned thread
   still parked when `run` returns stays parked, and runs again whenever the main thread next runs
   them, in a later `run`, a `handlePosted` or a wait of its own.
 - **What the work sends or posts waits for the next frame.** `handlePosted` runs only what was
@@ -863,10 +1095,10 @@ spawn(() ->
 
 ## What is not bound
 
-- Overlays (`popover`, `modal`, `menu_bar`), tables, images, selection, the theme-picked
+- Overlays (`popover`, `modal`, `menu_bar`), tables, selection, the theme-picked
   modifiers `ground(pick)` and `outline(pick)`, `on_change` on `radio`, `radio_group`, `slider` and `tabs`,
   a field's `on_blur`, a button's `enabled` and `button_with`, the SDL events
-  other than keys and the close request (the wheel, the pointer, drops), the application's own
+  other than keys, the wheel and the close request (the pointer, drops), the application's own
   `on_frame`, `on_pause` and `on_resume`, a wake at a time or for a file descriptor (`rest_for`, `watch`),
   the GPU device and the control socket; each is bound when
   something needs it.
@@ -875,7 +1107,9 @@ spawn(() ->
 
 ## Examples
 
-`examples/` holds three programs with a window, each a package depending on this one:
+`examples/` holds four programs with a window, each a package depending on this one:
+`examples/viewer`, pages drawn pixel by pixel, zoomed, scrolled and turned, whose first comment says what to
+look at to see that they are sharp;
 `examples/counter`, a count and a button; `examples/ticker`, a count another thread drives through
 an inbox; and `examples/todo`, a list of things to do built from keyed components. `avin run
 examples/counter` opens the window; given a file name, each writes a frame to that PNG file and
@@ -885,7 +1119,7 @@ stops.
 
 `avin test` runs the package's tests with no display: trees are drawn on the recording canvas,
 and the tests of the frame loop ask SDL for its dummy video driver, which shows nothing; those of
-`onKey` and `onQuit` push SDL's own key, click and quit events onto its queue. They ask in the program,
+`onKey`, `onWheel` and `onQuit` push SDL's own key, wheel, click and quit events onto its queue. They ask in the program,
 which SDL refuses where the environment names a driver, so run them with `SDL_VIDEO_DRIVER` unset. A test
 that prints compares what it said with `tests/expected/<name>.out`.
 

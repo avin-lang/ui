@@ -6,11 +6,11 @@ module tests.app_idle
 // waits for the window to fall asleep before it does what should wake it. A window that is never woken
 // is stopped after `Patience`, and its test fails.
 import avin.fs
-import avin.threads.{Atomic, Channel, sleep, spawn, spawnOnMain}
+import avin.threads.{Atomic, Channel, Promise, sleep, spawn, spawnOnMain}
 import avin.time.{Duration, micros, millis, monotonic, seconds}
 
 import dev.avinlang.ui.{
-  Press, View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post, redraw,
+  Key, Press, View, app, button, column, focus, focusNone, inbox, intSignal, invalidate, post, redraw,
   run, saveFile, saveFrame, setTitle, state, stop, stringSignal, text, textField, typing
 }
 
@@ -28,7 +28,7 @@ private data MouseButton
   Right
   X1
   X2
-  Other(code: int)
+  Other(code: byte)
 
 @sysl("sh.sysl.sdl3.push_event")
 private pushEvent(e: SdlEvent) -> bool
@@ -41,6 +41,7 @@ private keyEvent(
     key: long,
     modifiers: int,
     down: bool,
+    again: bool,
 ) -> SdlEvent
 
 @sysl("sh.sysl.sdl3.mouse_motion_event")
@@ -281,11 +282,91 @@ pinnedHammered()
       asked.send(i)
       while answered.load() != i and not late.load() do ()
       pause(micros(long(i) * 29))
-    // It has ended, so the window sleeps.
-    val n = asleep()
-    sleep(millis(500))
-    assertEq(frames.load(), n))
+    _ = asleep())
   assertEq(answered.load(), Turns)
+
+@test("a window with a pinned thread parked for ever sleeps")
+pinnedParkedSleeps()
+  val never = Channel[int]()
+  val ran = Atomic(false)
+  _ = spawnOnMain(() ->
+    ran.store(true)
+    _ = never.receive())
+  window(plain, () ->
+    until(() -> ran.load())
+    val n = asleep()
+    sleep(millis(1500))
+    assertEq(frames.load(), n))
+  never.close()
+
+@test("a pinned thread woken by a worker, a future or a timer has its write built by a sleeping window")
+pinnedWoken()
+  val shown = intSignal(0)
+  val seen = Atomic(0)
+  val gate = Channel[int]()
+  val promise = Promise[int]()
+  _ = spawnOnMain(() ->
+    shown.set(gate.receive().get)
+    shown.set(promise.future.await())
+    sleep(millis(600))
+    shown.set(3))
+  window(
+    () ->
+      seen.store(shown.read())
+      plain(),
+    () ->
+      wakes(() -> gate.send(1))
+      assertEq(seen.load(), 1)
+      val n = asleep()
+      promise.complete(2)
+      until(() -> seen.load() == 2 and frames.load() > n)
+      until(() -> seen.load() == 3)
+      _ = asleep(),
+  )
+
+@test("a pinned thread that starts the next one runs one a frame, and the window then sleeps")
+pinnedChain()
+  val ran = Buffer[int]()
+  val done = Atomic(false)
+  var next = () -> ()
+  next = () ->
+    ran.append(frames.load())
+    if ran.length < 5 then _ = spawnOnMain(() -> next()) else done.store(true)
+  val start = inbox((n: int) -> _ = spawnOnMain(() -> next()))
+  window(plain, () ->
+    wakes(() -> _ = start.send(0))
+    assertEq(done.load(), true))
+  assertEq(ran.toVector, Vector.tabulate(5, i -> ran(0) + i))
+
+@test("a pinned thread started by a callback while the window is drawn runs without anything else")
+pinnedFromGround()
+  val ran = Atomic(false)
+  var n = 0
+  window(
+    plain,
+    () ->
+      until(() -> ran.load())
+      _ = asleep(),
+    () ->
+      n += 1
+      if n < 8 then redraw()
+      if n == 8 then _ = spawnOnMain(() -> ran.store(true))
+      counted(),
+  )
+
+@test("a pinned thread that becomes ready after a window has closed waits for the next one")
+pinnedBetweenWindows()
+  val gate = Channel[int]()
+  val got = Atomic(0)
+  _ = spawnOnMain(() -> for i in 1..2 do got.store(gate.receive().get))
+  window(plain, () ->
+    gate.send(1)
+    until(() -> got.load() == 1)
+    _ = asleep())
+  gate.send(2)
+  window(plain, () ->
+    until(() -> got.load() == 2)
+    _ = asleep())
 
 @test("a pinned thread that parked before the window opened is run by it when it is ready")
 pinnedBeforeRun()
@@ -353,7 +434,7 @@ keyRepeats()
     _ = asleep()
     val sc = scancodeFromName("Left").get
     for i in 1..8
-      assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), 0, true)), true)
+      assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), 0, true, i > 1)), true)
       until(() -> heard.load() == i)
       sleep(millis(33))
     stop())
@@ -427,6 +508,32 @@ focusFromThread()
     assertEq(typing(), true)
     wakes(() -> focusNone())
     assertEq(typing(), false))
+
+@test("a character typed after the keyboard was moved from another thread, and a sleep, reaches onKey")
+characterAfterFocus()
+  val name = stringSignal("")
+  val heard = Atomic("")
+  assertEq(setHint("SDL_VIDEO_DRIVER", "dummy"), true)
+  val before = frames.load()
+  _ = spawn(() ->
+    until(() -> frames.load() > before)
+    focus(1)
+    until(() -> typing())
+    _ = asleep()
+    focusNone()
+    until(() -> not typing())
+    val n = asleep()
+    val sc = scancodeFromName("A").get
+    assertEq(pushEvent(keyEvent(0, 0, sc, keyFromScancode(sc), 0, true, false)), true)
+    until(() -> frames.load() > n)
+    _ = asleep()
+    stop())
+  val onKey = (p: Press) ->
+    if p.key is Key.Typed(t) then heard.store(t)
+    true
+  val tree = () -> textField(name, 1)
+  assertEq(run(app("typed", tree, counted, width = 120, height = 80, onKey = onKey)).isOk, true)
+  assertEq(heard.load(), "a")
 
 @test("saveFrame from another thread writes a frame of a sleeping window")
 saveFromThread()

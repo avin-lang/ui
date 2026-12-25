@@ -114,12 +114,3 @@ private handleOne(number: int)
     handlers.get(number) match
       Some(hand) -> hand()
       None -> fail("a message was queued for an inbox that does not exist")
-
-// Whether a thread pinned to the main thread has started and not ended, whatever it is doing. The
-// runtime wakes no frame loop as such a thread becomes ready, and says which threads are pinned only
-// in the lines it writes for a thread dump, so this reads those.
-private anyPinned() -> bool =
-  threadLines(0, true).exists(l -> l.contains("pinned to the main thread"))
-
-@sysl("avin.rt.lightweight_lines")
-private threadLines(now: long, timed: bool) -> Vector[string]
